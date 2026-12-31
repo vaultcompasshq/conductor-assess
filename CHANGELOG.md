@@ -6,17 +6,21 @@
 
 First public release.
 
-conductor assess audits the code a repository already has. It reads the
-report `conductor run` writes, turns it into a dated remediation ledger
-mapped to OWASP ASVS 4.0.3 and related SOC 2 criteria, and re-checks that
-ledger until each finding is gone. It is preparation for a CASA or SOC 2
-assessment, not the assessment.
+conductor assess is for teams preparing for a CASA or SOC 2 assessment.
+[conductor](https://github.com/vaultcompasshq/conductor) runs several security
+scanners, which it calls gates, over a repository. conductor assess reads the
+report `conductor run` writes and turns it into a ledger: a dated list of
+findings, each with a due date, that it checks again on every later run. Each
+finding names an OWASP ASVS 4.0.3 requirement and a related SOC 2 criterion.
+No auditor has approved the SOC 2 half. It is preparation for an assessment,
+not the assessment.
 
 ### Commands
 
 - `conductor-assess assess` takes the baseline. It writes the ledger,
-  `baseline.json`, and `ASSESSMENT.md` (a checklist, an improvements list and
-  a guardrails handoff) to `.conductor-assess/`, or to `--out`.
+  `baseline.json`, and `ASSESSMENT.md` (a checklist, an improvements list, and
+  which conductor gates keep new findings out) to `.conductor-assess/`, or to
+  `--out`.
 - `conductor-assess status` re-checks the committed ledger and says what is
   fixed, open, overdue, suppressed, unverified or new. `--format json` prints
   the summary as JSON.
@@ -51,10 +55,11 @@ first seen: critical 7 days, high 30, medium 90, low 180.
   trust base or `--staged` is refused.
 - `status` exits 2 in a GitHub Actions `pull_request` job, where conductor
   refuses to run without a trust base. Run it on `push` or `schedule`.
-- The report reader is written to conductor 0.14.0 and 1.4.0. A `conductor/*`
-  id it does not know, from a later conductor, is a coverage gap (exit 2)
-  whichever gate it names, intent-guard included, or when it names none. The
-  gap line says to upgrade conductor-assess. A result or notification that
+- Report reading was checked against the source of conductor 0.14.0 and 1.4.0.
+  A later conductor is accepted, but a message id (`conductor/*`) this version
+  does not know is a coverage gap (exit 2), whichever gate it names,
+  intent-guard included, or when it names none. The gap line says to upgrade
+  conductor-assess. A result or notification that
   cannot be read is a gap in the same way, a result with a field of the wrong
   type included, and a ledger that `status` would refuse is never written.
 - Text from conductor's report is printed on one line, with control characters
@@ -70,8 +75,12 @@ first seen: critical 7 days, high 30, medium 90, low 180.
 - A finding that disappears after its gate's own ignore or tuning files
   changed is suppressed, not fixed, and keeps its due date. There is no manual
   close.
-- When a repository has any vault-guard control file, a copy git records of a
-  flagged file keeps the finding unverified.
+- A secret copied to a second file while a check still sees the first is a
+  second finding, dated from that check. Removing the first copy closes the
+  first finding, and the copy keeps its later due date.
+- When a repository has any vault-guard control file (its settings, local
+  settings or baseline), a copy git records of a flagged file keeps the
+  finding unverified.
   `vault-guard init` writes a `.vault-guard.json` by default, so this applies
   wherever it has run.
 - Some changes still read as fixed although the finding is not gone, such as
