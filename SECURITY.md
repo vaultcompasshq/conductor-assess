@@ -27,11 +27,14 @@ fix and disclosure timeline with you.
 
 ## The trust limit
 
-Assess only repositories you trust. conductor-assess runs conductor over the
-repository, and conductor runs programs the repository can choose:
+Assess only repositories you trust. conductor-assess runs
+[conductor](https://github.com/vaultcompasshq/conductor) over the
+repository. conductor starts a set of scanners, which it calls gates, and the
+repository can choose which programs those are:
 
-- conductor runs here without a trusted base ref, and on such a run it
-  prefers the gate programs in the repository's own `node_modules/.bin`.
+- conductor runs here without a trusted base ref (a reviewed commit to take
+  its rules from), and on such a run it prefers the gate programs in the
+  repository's own `node_modules/.bin`.
 - The repository's `.guardrails.yaml` can set `command` and `args` for a
   gate, which names any program for conductor to run.
 - osv-scanner's call analysis builds the project.
@@ -48,8 +51,8 @@ the symlink checks on the output folder) is in scope.
 ## Scope
 
 In scope: a finding counted as fixed while it is still present, other than
-in the cases the [README](./README.md#where-findings-come-from) lists under
-"Where findings come from"; an uncommitted edit to a ledger inside the
+in the cases the [README](./README.md#what-this-cannot-see) lists under
+"What this cannot see"; an uncommitted edit to a ledger inside the
 repository that `status` does not refuse; a write outside the output folder;
 a way around the protections listed above; command or argument injection
 through a flag, the ledger or conductor's report; supply-chain issues in the
@@ -70,6 +73,14 @@ notification).
 Version 1.0.0 is the first publish of `@vaultcompass/conductor-assess`. It is
 published by hand by a maintainer, because npm offers the trusted-publisher
 setting only on a package that already exists, so it carries no npm
-provenance attestation. Every later release goes through this repository's
-release workflow, which builds it from a tagged commit and publishes it
-through npm's OIDC trusted-publisher path with a provenance attestation.
+provenance attestation (npm's signed record of which commit and workflow built
+a package). Every later release goes through this repository's
+release workflow, [release.yml](./.github/workflows/release.yml), which builds
+it from a tagged commit and publishes it from GitHub Actions through npm's
+trusted-publisher setting, with no stored npm token. npm attaches the
+provenance attestation to a release published that way.
+
+As of 1.0.0 there is no later release, so this describes how the workflow is
+written, not something it has already done. To check a release yourself, run
+`npm view @vaultcompass/conductor-assess@<version> dist.attestations`: it
+prints a `provenance` entry when there is one, and nothing when there is not.

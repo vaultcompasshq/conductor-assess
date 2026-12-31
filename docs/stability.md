@@ -40,19 +40,19 @@ argument exits 2 with the usage text.
 | 2 | Could not check everything: a gate did not run, conductor could not run, a finding is unverified, the ledger is invalid, not committed or dated before the last check, or a usage error. Outranks 1. |
 
 A repository in which vault-guard has nothing to scan, in which one of the
-four gates is turned off, or in which intent-guard is enabled and not
+four gates (the scanners whose findings the ledger holds: dep-guard,
+vault-guard, gitleaks and osv-scanner) is turned off, or in which intent-guard is enabled and not
 installed, exits 2 on every run. `status` in a GitHub Actions `pull_request`
-job does too. The README's "Exit codes" and "Where findings come from" say why
-and what to do.
+job does too. The README's "Exit codes" and "In CI" say why and what to do.
 
 ### Files written
 
 Two files, in `<root>/.conductor-assess/` by default or in `--out`:
 
 - `baseline.json`, the ledger.
-- `ASSESSMENT.md`, rewritten on every run. Its three parts (checklist,
-  improvements list, guardrails handoff) are covered; its exact wording is
-  not.
+- `ASSESSMENT.md`, rewritten on every run. Its three parts are covered (the
+  checklist, the improvements list, and the section on which conductor gates
+  keep new findings out); its exact wording is not.
 
 Nothing else is written into the repository. When only `.baseline-guard/`
 holds a `baseline.json`, that folder is read and updated in place instead (see the README, "Ledgers from baseline-guard").
@@ -132,8 +132,9 @@ they apply. Notices and errors go to stderr, never into the JSON.
 - What counts as fixed, unverified or suppressed may get stricter in a minor
   release when a case is found that read as fixed while the finding was not
   gone. It never gets looser outside a major release.
-- The list of paths vault-guard never scans, mirrored from vault-guard and
-  re-checked when vault-guard changes.
+- The list of paths vault-guard never scans. This tool keeps its own copy of
+  that list, and any release can change it to follow vault-guard's.
 - Anything under `scripts/`: repository tooling, not in the npm package.
+  These are the checks this project runs on its own files.
 - Module paths inside `dist/`: the package has no programmatic API, only
   the `conductor-assess` command.
