@@ -17,6 +17,15 @@ export const NOT_COVERED: readonly string[] = [
   'Organisational controls (policies, access reviews, vendors)',
 ];
 
+// What a copy has in common with the finding it took its date from: what
+// crossKey compares, which is not the secret itself.
+const MATCHED_ON: Record<Finding['source'], string> = {
+  'vault-guard': 'same vault-guard rule and masked value',
+  'osv-scanner': 'same osv-scanner package',
+  'dep-guard': 'same dep-guard package and rule',
+  gitleaks: 'same gitleaks rule, file and line',
+};
+
 function location(f: Finding): string {
   return f.line > 0 ? `${f.file}:${f.line}` : f.file;
 }
@@ -182,7 +191,8 @@ export function renderAssessment(b: Baseline, handoff: string): string {
     for (const f of items) {
       const advisories = f.advisories?.length ? ` (${f.advisories.map(markdownText).join(', ')})` : '';
       const moved = f.movedFrom?.length ? ` Moved from ${f.movedFrom.map((p) => `\`${markdownCode(p)}\``).join(', ')}.` : '';
-      const dated = f.datedFrom ? ` Same as ${f.datedFrom}, first seen ${f.firstSeen}, so its due date counts from that day.` : '';
+      const raised = f.raisedFrom ? ` Its severity was raised from ${f.raisedFrom} to that finding's.` : '';
+      const dated = f.datedFrom ? ` Matches ${f.datedFrom} (${MATCHED_ON[f.source]}), first seen ${f.firstSeen}, so its due date counts from that day.${raised}` : '';
       const why = f.unverified && f.unverifiedReason ? ` Unverified: ${markdownText(f.unverifiedReason)}.` : '';
       out.push(`- **${f.id}** \`${markdownCode(f.evidence)}\`${advisories}.${moved}${dated}${why} Fix: ${f.fix}`);
     }

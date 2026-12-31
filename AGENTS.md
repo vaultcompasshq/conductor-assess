@@ -54,8 +54,9 @@
   existing file the gate skips or an unchanged `.vault-guard.json` already
   ignores; a moved or copied file rewritten until under 30 percent of it is
   the original (the similarity threshold given to git); a copy already
-  present under a path vault-guard never scans at the first sighting, or
-  made there later when history is then rewritten past the first sighting; a
+  present under a path vault-guard never scans when a check first saw the
+  finding in the file it is now in, or made there later when history is then
+  rewritten past that sighting; a
   lockfile edited in place to drop a package; another version of a gate
   other than gitleaks that no longer reports a rule (versions are read, not
   compared between runs); a gate program, arguments or

@@ -118,8 +118,21 @@ describe('assessment', () => {
       finding({}),
       finding({ id: 'bbbbbbbbbbbb', file: 'src/copy.py', new: true, datedFrom: 'aaaaaaaaaaaa', movedFrom: ['src/old.py'] }),
     ]));
-    assert.match(md, /^- \*\*bbbbbbbbbbbb\*\* `key=\[redacted\]`\. Moved from `src\/old\.py`\. Same as aaaaaaaaaaaa, first seen 2026-01-01, so its due date counts from that day\. Fix: /m);
-    assert.equal(md.match(/Same as/g)!.length, 1);
+    assert.match(md, /^- \*\*bbbbbbbbbbbb\*\* `key=\[redacted\]`\. Moved from `src\/old\.py`\. Matches aaaaaaaaaaaa \(same gitleaks rule, file and line\), first seen 2026-01-01, so its due date counts from that day\. Fix: /m);
+    assert.equal(md.match(/Matches/g)!.length, 1);
+    assert.doesNotMatch(md, /severity was raised/);
+  });
+  it('says what a copy matched on for each gate, and when its severity was raised to match', () => {
+    const matched: Array<[Finding['source'], string]> = [
+      ['vault-guard', 'same vault-guard rule and masked value'],
+      ['osv-scanner', 'same osv-scanner package'],
+      ['dep-guard', 'same dep-guard package and rule'],
+      ['gitleaks', 'same gitleaks rule, file and line'],
+    ];
+    for (const [source, words] of matched) {
+      const md = render(ledger([finding({ id: 'bbbbbbbbbbbb', source, datedFrom: 'aaaaaaaaaaaa', raisedFrom: 'low' })]));
+      assert.ok(md.includes(`Matches aaaaaaaaaaaa (${words}), first seen 2026-01-01, so its due date counts from that day. Its severity was raised from low to that finding's. Fix: `), md);
+    }
   });
   it('says what a gap about the whole run, intent-guard, or an empty vault-guard run means and what to do', () => {
     const b = ledger([finding({})], [

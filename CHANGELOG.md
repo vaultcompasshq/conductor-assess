@@ -30,9 +30,13 @@ by conductor 0.14.0 or later. A due date counts from the day a finding was
 first seen: critical 7 days, high 30, medium 90, low 180.
 
 A copy of a finding that is in the ledger and not fixed, such as a secret
-copied to a second file, is a finding of its own with the first-seen date of
-the first, so copying it and then deleting the original does not move the due
-date. The ledger records where the date came from as `datedFrom`.
+copied to a second file, is a finding of its own. When a check first lists a
+copy, it is due no later than any such finding it matches: it takes the
+first-seen date of one of them, and that one's severity when that is the
+stricter. So copying a finding and then deleting the original does not put off
+the due date the original had when the copy was listed. The ledger records
+which finding the date came from as `datedFrom`, and a severity raised this
+way as `raisedFrom`.
 
 ### Exit codes
 

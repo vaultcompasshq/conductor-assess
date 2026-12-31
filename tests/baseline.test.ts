@@ -607,18 +607,92 @@ describe('a copy of a finding still in the ledger keeps the first date', () => {
     assert.equal(exitCodeFor(alone), 1);
   });
 
-  it("a copy's due date is the inherited first-seen date plus the days of its own severity, stricter or laxer", () => {
+  // A ledger finding as an earlier check could have left it.
+  const recorded = (f: Finding, firstSeen: string, severity: Severity): Finding => ({ ...f, firstSeen, severity, due: addDays(firstSeen, DUE_DAYS[severity]) });
+
+  it("a copy's due date is the inherited first-seen date plus the days of the stricter severity, its own or the original's", () => {
     const stricter = recheck(take([vault({ severity: 'high' })]), [vault({ severity: 'high' }), vault({ ...COPY, severity: 'critical' })], '2026-01-06');
     assert.equal(at(stricter, 'src/a.py').due, '2026-01-31');
     assert.equal(at(stricter, 'src/b.py').severity, 'critical');
-    assert.equal(at(stricter, 'src/b.py').due, '2026-01-08');
+    assert.deepEqual(dates(at(stricter, 'src/b.py')), ['2026-01-01', '2026-01-08', 'open', at(stricter, 'src/a.py').id]);
+    assert.ok(!('raisedFrom' in at(stricter, 'src/b.py')));
     valid(stricter);
     const laxer = recheck(take([vault()]), [vault(), vault({ ...COPY, severity: 'medium' })], '2026-01-06');
     assert.equal(at(laxer, 'src/a.py').due, '2026-01-08');
-    assert.equal(at(laxer, 'src/b.py').severity, 'medium');
-    assert.equal(at(laxer, 'src/b.py').firstSeen, '2026-01-01');
-    assert.equal(at(laxer, 'src/b.py').due, '2026-04-01');
+    assert.equal(at(laxer, 'src/b.py').severity, 'critical');
+    assert.equal(at(laxer, 'src/b.py').raisedFrom, 'medium');
+    assert.deepEqual(dates(at(laxer, 'src/b.py')), ['2026-01-01', '2026-01-08', 'open', at(laxer, 'src/a.py').id]);
     valid(laxer);
+  });
+
+  it('a copy reported at a laxer severity keeps the due date of the original once the original is deleted', () => {
+    const lax = vault({ ...COPY, severity: 'low' });
+    const critical = recheck(take([vault()]), [vault(), lax], '2026-01-06');
+    // The ledger tightened the original to critical; the gate now says low for
+    // both, which loosens neither.
+    const once = recheck(take([vault({ severity: 'low' })]), [vault()], '2026-01-02');
+    assert.equal(only(once).due, '2026-01-08');
+    const tightenedFirst = recheck(once, [vault({ severity: 'low' }), lax], '2026-01-06');
+    // Both arrive in one check: the original is tightened, the copy reported low.
+    const sameCheck = recheck(take([vault({ severity: 'low' })]), [vault(), lax], '2026-01-06');
+    for (const [name, both] of Object.entries({ critical, tightenedFirst, sameCheck })) {
+      valid(both);
+      const gone = recheck(both, [lax], '2026-01-07');
+      assert.equal(at(gone, 'src/a.py').status, 'fixed', name);
+      assert.equal(at(gone, 'src/b.py').due, '2026-01-08', name);
+      assert.equal(at(gone, 'src/b.py').status, 'open', name);
+      const late = recheck(gone, [lax], '2026-01-09');
+      assert.equal(at(late, 'src/b.py').status, 'overdue', name);
+      assert.equal(exitCodeFor(late), 1, name);
+      valid(late);
+    }
+  });
+
+  it('a copy of two findings is dated from the one due first, which need not be the one seen first', () => {
+    const b = take([vault(), vault(COPY)]);
+    const [one, two] = b.findings as [Finding, Finding];
+    const low = [vault({ severity: 'low' }), vault({ ...COPY, severity: 'low' }), vault({ file: 'src/c.py', severity: 'low' })];
+    for (const [x, y] of [[one, two], [two, one]] as const) {
+      const early = recorded(x, '2026-01-01', 'low');
+      const strict = recorded(y, '2026-01-05', 'critical');
+      for (const findings of [[early, strict], [strict, early]]) {
+        const next = recheck({ ...b, findings }, low, '2026-01-06');
+        const copy = at(next, 'src/c.py');
+        assert.deepEqual(dates(copy), ['2026-01-05', '2026-01-12', 'open', y.id]);
+        assert.equal(copy.severity, 'critical');
+        for (const deleted of [early, strict]) {
+          const left = recheck(next, low.filter((r) => r.file !== deleted.file), '2026-01-07');
+          assert.equal(at(left, deleted.file).status, 'fixed');
+          assert.ok(at(left, 'src/c.py').due <= deleted.due, `${at(left, 'src/c.py').due} after ${deleted.due}`);
+        }
+      }
+    }
+  });
+
+  it('a copy is never due later than any open finding it matches, whatever the severities and dates', () => {
+    const b = take([vault(), vault(COPY)]);
+    const [one, two] = b.findings as [Finding, Finding];
+    const severities: Severity[] = ['critical', 'high', 'medium', 'low'];
+    let cases = 0;
+    for (const first of severities) {
+      for (const second of severities) {
+        for (const own of severities) {
+          for (const [d1, d2] of [['2026-01-01', '2026-01-01'], ['2026-01-01', '2026-01-24'], ['2026-01-24', '2026-01-01']] as const) {
+            const findings = [recorded(one, d1, first), recorded(two, d2, second)];
+            // Reported again at the copy's severity, so some are tightened here.
+            const raw = [vault({ severity: own }), vault({ ...COPY, severity: own }), vault({ file: 'src/c.py', severity: own })];
+            const next = recheck({ ...b, findings }, raw, '2026-01-25');
+            const copy = at(next, 'src/c.py');
+            const name = `${first} ${d1}, ${second} ${d2}, copy ${own}`;
+            for (const f of [...findings, at(next, 'src/a.py'), at(next, 'src/b.py')]) assert.ok(copy.due <= f.due, `${name}: ${copy.due} after ${f.due}`);
+            assert.equal(copy.due, addDays(copy.firstSeen, DUE_DAYS[copy.severity]), name);
+            assert.ok(severities.indexOf(copy.severity) <= severities.indexOf(own), name);
+            cases++;
+          }
+        }
+      }
+    }
+    assert.equal(cases, 192);
   });
 
   it('a finding already fixed before the check gives no date: the secret added again is a new finding', () => {
@@ -628,6 +702,13 @@ describe('a copy of a finding still in the ledger keeps the first date', () => {
     assert.deepEqual(dates(at(next, 'src/b.py')), ['2026-01-06', '2026-01-13', 'open', undefined]);
     assert.ok(!('datedFrom' in at(next, 'src/b.py')));
     assert.equal(at(next, 'src/a.py').status, 'fixed');
+    // The first is reported again in the same check: it reopens with its old
+    // date, and still gives none, because it was fixed before the check.
+    const reopened = recheck(fixed, [vault(), vault(COPY)], '2026-01-20');
+    assert.deepEqual(dates(at(reopened, 'src/a.py')), ['2026-01-01', '2026-01-08', 'overdue', undefined]);
+    assert.deepEqual(dates(at(reopened, 'src/b.py')), ['2026-01-20', '2026-01-27', 'open', undefined]);
+    assert.ok(!('datedFrom' in at(reopened, 'src/b.py')));
+    assert.equal(at(reopened, 'src/b.py').new, true);
   });
 
   it('a finding of another source, rule or identity, or dated after the check, gives no date', () => {
@@ -668,22 +749,29 @@ describe('a copy of a finding still in the ledger keeps the first date', () => {
     assert.deepEqual(dates(at(next, 'src/b.py')), ['2026-01-01', '2026-01-08', 'overdue', id]);
   });
 
-  it('of two findings a copy could be dated from, the earliest first-seen date wins, and on a tie the lowest id', () => {
+  it('of two findings a copy could be dated from, the earliest due date wins, then the earliest first-seen date, then the lowest id', () => {
     const third = { file: 'src/c.py' };
     const raw = [vault(), vault(COPY), vault(third)];
     const b = take([vault(), vault(COPY)]);
     const [one, two] = b.findings as [Finding, Finding];
     const lowest = one.id < two.id ? one.id : two.id;
-    const dated = (f: Finding, firstSeen: string): Finding => ({ ...f, firstSeen, due: addDays(firstSeen, DUE_DAYS[f.severity]) });
     for (const findings of [[one, two], [two, one]]) {
       const tie = recheck({ ...b, findings }, raw, '2026-01-06');
       assert.deepEqual(dates(at(tie, 'src/c.py')), ['2026-01-01', '2026-01-08', 'open', lowest]);
     }
     for (const [early, late] of [[one, two], [two, one]] as const) {
-      const later = dated(late, '2026-01-03');
+      const later = recorded(late, '2026-01-03', 'critical');
       for (const findings of [[early, later], [later, early]]) {
         const next = recheck({ ...b, findings }, raw, '2026-01-06');
         assert.deepEqual(dates(at(next, 'src/c.py')), ['2026-01-01', '2026-01-08', 'open', early.id]);
+      }
+      // Both due 2026-01-31, first seen 23 days apart.
+      const high = recorded(early, '2026-01-01', 'high');
+      const critical = recorded(late, '2026-01-24', 'critical');
+      const low = raw.map((r) => ({ ...r, severity: 'low' as const }));
+      for (const findings of [[high, critical], [critical, high]]) {
+        const next = recheck({ ...b, findings }, low, '2026-01-25');
+        assert.deepEqual(dates(at(next, 'src/c.py')), ['2026-01-01', '2026-01-31', 'open', early.id]);
       }
     }
   });
@@ -1446,6 +1534,17 @@ describe('validateBaseline', () => {
       const b = structuredClone(copied);
       b.findings[1].datedFrom = bad;
       assert.throws(() => validateBaseline(b), /malformed datedFrom/, JSON.stringify(bad));
+    }
+  });
+
+  it('reads a ledger with raisedFrom, and refuses one that is not a severity', () => {
+    const raised = JSON.parse(JSON.stringify(recheck(take([vault()]), [vault(), vault({ file: 'src/b.py', severity: 'low' })], '2026-01-05')));
+    assert.equal(raised.findings[1].raisedFrom, 'low');
+    assert.deepEqual(validateBaseline(raised), raised);
+    for (const bad of [null, 7, true, '', 'info', ['low']]) {
+      const b = structuredClone(raised);
+      b.findings[1].raisedFrom = bad;
+      assert.throws(() => validateBaseline(b), /malformed raisedFrom/, JSON.stringify(bad));
     }
   });
 

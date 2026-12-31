@@ -231,7 +231,7 @@ function collect(root: string, opts: Options): Collected {
 // sighting, newest first, still in HEAD's history; the commit that last
 // changed the committed ledger, dated by that ledger's last check and so held
 // to the same limit. With no qualifying base a gone file is "unknown". Copies
-// are read from the earliest qualifying base instead (see below). The date
+// are read from the earliest qualifying base first (see below). The date
 // limit is load-bearing, not defence in depth: a commit dated after the last
 // sighting can hold a different file at the same path (the finding's file
 // moved away and another took its name while the gate did not run), and
@@ -288,22 +288,26 @@ function moveReader(
     }
     if (f.source !== 'vault-guard') return null;
     // Copies from the EARLIEST recorded base that holds the file: the check
-    // heads dated on or before the finding's first sighting, oldest first,
-    // then the same order as for renames. The newest base advances on every
+    // heads dated on or before the finding's last sighting, oldest first, then
+    // the same order as for renames. The newest base advances on every
     // sighting, and git cannot report a copy whose destination already exists
     // in its base, so a copy committed while the original was still seen would
-    // vanish from it. A finding dated from another (datedFrom) has a firstSeen
-    // that can be older than its file, so any head up to its last sighting
-    // counts: stopping at firstSeen would leave only the newest base.
-    const until = f.datedFrom ? f.lastSeen : f.firstSeen;
+    // vanish from it. The limit is the last sighting, not the first: a finding
+    // that moved, or was dated from another, has a firstSeen older than the
+    // file it is in, and stopping there would leave only the newest base. The
+    // newest base (`moves`) is read as well: the earliest one can hold a
+    // different file at that path, and git sees no copy from that.
+    const until = f.lastSeen;
     const early = [...fallbacks]
       .filter((b) => !b.ledger && b.date <= until)
       .reverse()
       .map((b) => b.commit);
-    const copies = firstUsable([...early, ...candidates], f.file);
-    if (!copies || copies === 'incomplete') return null;
-    const to = copies.copied.get(f.file)?.find((dest) => vaultGuardConfigured || vaultGuardSkips(dest, tracked.has(dest)));
-    return to ? { to } : null;
+    for (const copies of [firstUsable([...early, ...candidates], f.file), moves]) {
+      if (!copies || copies === 'incomplete') continue;
+      const to = copies.copied.get(f.file)?.find((dest) => vaultGuardConfigured || vaultGuardSkips(dest, tracked.has(dest)));
+      if (to) return { to };
+    }
+    return null;
   };
 }
 

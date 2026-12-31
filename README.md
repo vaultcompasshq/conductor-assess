@@ -85,10 +85,10 @@ Two things to know:
 - Stage or commit a fix before you run `status`. vault-guard reads the staged
   copy of a file as well as the one on disk, so an edit that is not staged
   leaves the finding open.
-- If a check runs while a secret is in two files, the second copy is a
-  finding of its own, with the first-seen date of the first. Removing the
-  first copy then closes the first finding, and the copy stays open with a due
-  date counted from that same day. It can be overdue on the day it appears.
+- If a secret is copied to a second file while its finding is not fixed, and a
+  check sees both, the copy is a finding of its own, due no later than the
+  first. Removing the first copy then closes the first finding, and the second
+  stays open with its due date. It can be overdue on the day it appears.
 
 The table is from runs with conductor 1.4.0, vault-guard 1.15.5 and gitleaks
 8.30.1, using `--date` to set the day. The tests cover the same changes with
@@ -307,14 +307,20 @@ after the finding was first seen; a fixture that was already there when the
 baseline was taken does not hold a finding open.
 
 A copy that appears while the first finding is still in the ledger and not
-fixed (open, overdue, unverified or suppressed) is a finding of its own. It
-takes the earliest first-seen date among the findings it is the same as, and
-its due date is that day plus the days of its own severity. It keeps those
-dates when the first finding is fixed, and a copy of the copy takes them too.
-`ASSESSMENT.md` names the finding the date came from, and the ledger records
-it as `datedFrom`. What counts as the same, always for one gate and one rule:
+fixed (open, overdue, unverified or suppressed) is a finding of its own. When a
+check first lists it, it is due no later than any such finding it matches. It
+takes the first-seen date of one of them, and the stricter of that finding's
+severity and its own; its due date is that day plus the days of that severity.
+When it matches more than one, it takes the one that makes it due first. It
+keeps its date when the other finding is fixed, and a copy of the copy is dated
+the same way. After that each finding is checked on its own: when a gate later
+reports one of them at a stricter severity, only that one is due sooner.
+`ASSESSMENT.md` names the finding the date came from and what matched; the
+ledger records the finding as `datedFrom`, and the copy's own severity as
+`raisedFrom` when it was raised.
+What counts as a match, always for one gate and one rule:
 
-- vault-guard: the secret's type and masked value.
+- vault-guard: the secret's type and masked value, not the secret itself.
 - osv-scanner: the package, at any version, in any lockfile.
 - dep-guard: the package, in any manifest.
 - gitleaks: the file and line, in any commit. The same secret in another file
@@ -381,7 +387,9 @@ recorded check commit dated no later than the finding's last sighting, still
 in history and holding the file, is used. Failing that, the commit that last
 changed the ledger is used, if it holds the file and that ledger's last check
 is dated no later than the finding's last sighting. With none of these, a gone
-file stays unverified. A commit
+file stays unverified. A copy is also looked for from the oldest recorded check
+commit that is still in history and holds the file, so one committed while the
+finding was still reported is noticed later. A commit
 dated after the last sighting is never used: another file may have taken the
 old path by then.
 
@@ -428,12 +436,13 @@ the finding still reads as fixed:
   less than 30 percent of it is the original. That is the similarity threshold
   this tool gives git. Below it git sees a removal and a new file, and only a
   gate that reports the secret at the new path keeps the finding.
-- A copy already present under a path vault-guard never scans when the finding
-  was first seen, or one made there later when history is then rewritten so
-  that no recorded commit from before the copy survives.
+- A copy already present under a path vault-guard never scans when a check
+  first saw the finding in the file it is now in, or one made there later when
+  history is then rewritten so that no recorded commit from before the copy
+  survives.
 - A secret that a check has already listed in two files, once one copy is
   removed. That copy's finding is closed, and the secret stays listed under
-  the other finding, which keeps the first-seen date of the earlier one.
+  the other finding, with that one's dates.
 - A lockfile edited in place to drop a package.
 - A finding from vault-guard, osv-scanner or dep-guard whose gate was since
   upgraded or downgraded to a build that no longer reports a rule, with its
@@ -472,8 +481,11 @@ three in different files can be paired: the older finding's id and dates move
 to the newer key. In the same way, a different key added while the older
 finding is not fixed takes the older one's first-seen date, and so does a
 different secret gitleaks finds at the same file and line in another commit.
-That keeps a finding open, never closes one, and only ever makes a due date
-earlier, but it can make a new key read as older than it is.
+Most token types start with the same characters and have one length, so for
+them this is every token of the type: a new secret of that type, added while an
+older one is still open, takes the older one's date and can be overdue on its
+first check. That keeps a finding open, never closes one, and only ever makes a
+due date earlier, but it can make a new key read as older than it is.
 
 ### Coverage gaps
 

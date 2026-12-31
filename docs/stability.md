@@ -84,11 +84,15 @@ Each finding: `id`, `rule`, `title`, `severity`, `asvs`, `soc2`, `fix`,
 `status` (`open`, `overdue` or `fixed`), `lastSeen`, `controlsFirst`,
 `controlsAt`, and when they apply `advisories`, `fixedOn`, `seenHead`,
 `inputs`, `online`, `movedFrom`, `suppressed` (`since`, `by`), `unverified`,
-`unverifiedReason`, `new` and `datedFrom`.
+`unverifiedReason`, `new`, `datedFrom` and `raisedFrom`.
 
 `datedFrom` is the `id` of the finding this one took its `firstSeen` from: it
-is a copy that appeared while that finding was in the ledger and not fixed. A
-ledger without the key reads as before.
+matched that finding (same gate and rule, and the same masked value, package,
+or file and line; see the README) and appeared while that finding was in the
+ledger and not fixed. `raisedFrom` is there only with `datedFrom`: the severity
+the gate gave this finding when it appeared, when that was laxer than the one
+it took from the other. Both are for the reader: no check depends on them. A
+ledger without the keys reads as before.
 
 `online` is `true` on a dep-guard finding last reported while dep-guard's
 online lookups were on. A ledger without the key reads as before: the finding
@@ -121,8 +125,9 @@ ledger) and `findings`, each with `id`, `rule`, `severity`, `file`,
   a later conductor adds is a coverage gap (exit 2) until a release of this
   tool classifies it.
 - Due dates from first sighting: critical 7 days, high 30, medium 90, low
-  180. A copy of a finding that is not fixed counts from that finding's first
-  sighting.
+  180. When a check first lists a copy of findings that are not fixed, the copy
+  is due no later than any of them: it counts from the first sighting of the
+  one that makes it due first, at the stricter of the two severities.
 - Mapping: OWASP ASVS 4.0.3 (V2.10.4 for secrets, V14.2.1 for known
   vulnerabilities, V14.2.4 for dependency source or integrity) and the
   related SOC 2 criteria (CC6.1 for secrets, CC7.1 for dependencies). SOC 2

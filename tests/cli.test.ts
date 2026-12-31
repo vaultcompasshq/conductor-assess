@@ -623,9 +623,9 @@ describe('conductor-assess CLI', () => {
     assert.equal(copied.status, 0, copied.stdout + copied.stderr);
     const copy = vaultAt('settings.py');
     assert.deepEqual([copy.firstSeen, copy.due, copy.status, copy.datedFrom], ['2026-01-01', '2026-01-08', 'open', first.id]);
-    const said = `Same as ${first.id}, first seen 2026-01-01, so its due date counts from that day.`;
+    const said = `Matches ${first.id} (same vault-guard rule and masked value), first seen 2026-01-01, so its due date counts from that day.`;
     assert.ok(line(copy.id).includes(said), line(copy.id));
-    assert.ok(!line(first.id).includes('Same as'));
+    assert.ok(!line(first.id).includes('Matches'));
     commit(root);
 
     writeFileSync(join(root, 'config.py'), 'y = 2\n');
@@ -1448,6 +1448,89 @@ describe('missing is not fixed: moves and history', () => {
     assert.equal(code, 2, JSON.stringify(j?.counts));
     assert.equal(j.counts.fixed, 0);
     assert.ok(j.gaps.some((g: any) => g.reason === 'src/keys.js moved to vendor/keys.js, which vault-guard did not report'), JSON.stringify(j.gaps));
+  });
+
+  // A finding that moved keeps a firstSeen from before the file it is now in
+  // existed, so the base for its copies must not stop at that date.
+  const commitTree = (root: string, message: string) => {
+    git(root, 'add', '-A', '-f', 'src', ...(existsSync(join(root, 'vendor')) ? ['vendor'] : []));
+    git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', message);
+  };
+  const vendorCopy = (root: string) => {
+    mkdirSync(join(root, 'vendor'));
+    writeFileSync(join(root, 'vendor/keys.js'), read(root, 'src/keys.js'));
+  };
+  const strip = (root: string) => {
+    const lines = read(root, 'src/keys.js').split('\n');
+    writeFileSync(join(root, 'src/keys.js'), lines.map((l, i) => (i < 3 ? `export const key${i} = process.env.KEY_${i};` : l)).join('\n'));
+  };
+  const heldByVendorCopy = (root: string, date: string) => {
+    const { status: code, j } = status(root, date, noVault(root));
+    assert.equal(code, 2, JSON.stringify(j?.counts));
+    assert.equal(j.counts.fixed, 0);
+    assert.equal(j.counts.unverified, 3);
+    assert.ok(j.gaps.some((g: any) => g.reason === 'src/keys.js moved to vendor/keys.js, which vault-guard did not report'), JSON.stringify(j.gaps));
+  };
+  const seenInKeys = (root: string, date: string) => {
+    const { j } = status(root, date, vaultAt(root, 'src/keys.js'));
+    assert.equal(j.counts.fixed, 0);
+    assert.equal(j.counts.new, 0);
+    const vg = vgOf(j);
+    assert.equal(vg.length, 3);
+    for (const f of vg) assert.deepEqual([f.file, 'datedFrom' in f], ['src/keys.js', false]);
+    commitLedger(root);
+  };
+  // The key lines of src/config.js cut into a src/keys.js that git does not
+  // see as the same file.
+  const cutIntoKeys = (root: string) => {
+    const lines = read(root, 'src/config.js').split('\n');
+    const own = Array.from({ length: 60 }, (_, i) => `// notes about key handling, line ${i}`);
+    writeFileSync(join(root, 'src/keys.js'), [...lines.slice(0, 3), ...own, ''].join('\n'));
+    writeFileSync(join(root, 'src/config.js'), lines.slice(3).join('\n'));
+  };
+
+  it('a finding whose file git records as renamed keeps the vendor/ copy of the new file in view once that is stripped', () => {
+    const root = assessed();
+    git(root, 'mv', 'src/config.js', 'src/keys.js');
+    commitTree(root, 'rename');
+    seenInKeys(root, '2026-09-02');
+    vendorCopy(root);
+    commitTree(root, 'vendor copy');
+    seenInKeys(root, '2026-09-03');
+    strip(root);
+    commitTree(root, 'strip');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  it('a finding moved into a file git does not record as renamed keeps the vendor/ copy of that file in view once it is stripped', () => {
+    const root = assessed();
+    cutIntoKeys(root);
+    commitTree(root, 'cut the keys out');
+    seenInKeys(root, '2026-09-02');
+    vendorCopy(root);
+    commitTree(root, 'vendor copy');
+    seenInKeys(root, '2026-09-03');
+    strip(root);
+    commitTree(root, 'strip');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  // The oldest commit that holds the path holds another file there, too unlike
+  // the one copied for git to see the copy from it. The commit that last saw
+  // the finding does show it.
+  it('a finding moved into a path that held a different file keeps a copy made after the last sighting in view', () => {
+    const root = assessed();
+    writeFileSync(join(root, 'src/keys.js'), 'export {};\n');
+    commitTree(root, 'an empty module');
+    assert.equal(status(root, '2026-09-02', REPO1).j.counts.fixed, 0);
+    commitLedger(root);
+    cutIntoKeys(root);
+    commitTree(root, 'cut the keys out');
+    seenInKeys(root, '2026-09-03');
+    vendorCopy(root);
+    strip(root);
+    commitTree(root, 'copy and strip');
+    heldByVendorCopy(root, '2026-09-04');
   });
 
   it('with a second check on the baseline day after the copy, copies still come from the earliest base', () => {
