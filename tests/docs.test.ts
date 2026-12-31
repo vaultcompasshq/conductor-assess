@@ -59,7 +59,7 @@ describe('docs', () => {
     assert.match(readme, /per-run token/);
     assert.match(readme, /less than 30 percent of it is the original/);
     assert.match(readme, /tracked, untracked\s+or git-ignored/);
-    assert.match(readme, /mirrored from vault-guard 1\.15\.5/);
+    assert.match(readme, /mirrored from vault-guard 1\.17\.0/);
     assert.match(readme, /binary classifier is not mirrored/);
     assert.match(readme, /re-checked on a vault-guard\s+upgrade/);
     assert.match(readme, /runs\s+no\s+hook,\s+clean\s+filter,\s+git-lfs\s+or\s+fsmonitor/);

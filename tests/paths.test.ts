@@ -180,8 +180,8 @@ describe('path classes', () => {
     assert.ok(!isSkipped('src/x.ts'));
   });
 
-  it('mirrors the paths vault-guard 1.15.5 never scans, tracked and untracked', () => {
-    assert.equal(VAULT_GUARD_SKIPS_VERSION, '1.15.5');
+  it('mirrors the paths vault-guard 1.17.0 never scans, tracked and untracked', () => {
+    assert.equal(VAULT_GUARD_SKIPS_VERSION, '1.17.0');
     const dirs = ['node_modules', '.git', 'dist', 'build', 'coverage', '.next', '.turbo', '.yarn', 'vendor', '.venv', 'venv', '__pycache__', '.mypy_cache', '.pytest_cache', '.gradle', '.svelte-kit'];
     for (const d of dirs) {
       assert.ok(vaultGuardSkips(`${d}/a.js`, true), `${d} at the root, tracked`);
