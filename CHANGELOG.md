@@ -95,6 +95,13 @@ way as `raisedFrom`.
   an inline vault-guard ignore directive, a gate option turned off in
   `.guardrails.yaml` or a gate version that no longer reports a rule. The
   README lists them.
+- When a finding was moved into a path that held a different file at an earlier
+  recorded check, a copy of its file under a path vault-guard never scans is
+  missed once a check has seen the finding with the copy there: removing the
+  secret from the first file then reads as fixed.
+- In the same situation, a copy of that different file under a path vault-guard
+  never scans keeps the finding unverified after a real fix, until that copy is
+  removed or changed enough that git no longer sees it as one.
 - A forged ledger that was committed, or one kept outside the repository with
   `--out`, is not detected.
 

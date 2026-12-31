@@ -191,7 +191,7 @@ export function renderAssessment(b: Baseline, handoff: string): string {
     for (const f of items) {
       const advisories = f.advisories?.length ? ` (${f.advisories.map(markdownText).join(', ')})` : '';
       const moved = f.movedFrom?.length ? ` Moved from ${f.movedFrom.map((p) => `\`${markdownCode(p)}\``).join(', ')}.` : '';
-      const raised = f.raisedFrom ? ` Its severity was raised from ${f.raisedFrom} to that finding's.` : '';
+      const raised = f.raisedFrom ? ` It was reported as ${f.raisedFrom} when first listed and took that finding's severity then.` : '';
       const dated = f.datedFrom ? ` Matches ${f.datedFrom} (${MATCHED_ON[f.source]}), first seen ${f.firstSeen}, so its due date counts from that day.${raised}` : '';
       const why = f.unverified && f.unverifiedReason ? ` Unverified: ${markdownText(f.unverifiedReason)}.` : '';
       out.push(`- **${f.id}** \`${markdownCode(f.evidence)}\`${advisories}.${moved}${dated}${why} Fix: ${f.fix}`);

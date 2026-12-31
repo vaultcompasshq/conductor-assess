@@ -1548,6 +1548,28 @@ describe('validateBaseline', () => {
     }
   });
 
+  it('refuses a raisedFrom without datedFrom, or one no laxer than the severity', () => {
+    // The original is high; the copy was reported low and raised to high.
+    const raised = JSON.parse(JSON.stringify(recheck(take([vault({ severity: 'high' })]), [vault({ severity: 'high' }), vault({ file: 'src/b.py', severity: 'low' })], '2026-01-05')));
+    assert.deepEqual([raised.findings[1].severity, raised.findings[1].raisedFrom], ['high', 'low']);
+    assert.deepEqual(validateBaseline(raised), raised);
+    const medium = structuredClone(raised);
+    medium.findings[1].raisedFrom = 'medium';
+    assert.deepEqual(validateBaseline(medium), medium);
+    const undated = structuredClone(raised);
+    delete undated.findings[1].datedFrom;
+    assert.throws(() => validateBaseline(undated), /a raisedFrom but no datedFrom/);
+    for (const bad of ['critical', 'high']) {
+      const b = structuredClone(raised);
+      b.findings[1].raisedFrom = bad;
+      assert.throws(() => validateBaseline(b), /raisedFrom that is not laxer than its severity/, bad);
+    }
+    // A later sighting only tightens the copy, so what it writes is still read.
+    const tighter = JSON.parse(JSON.stringify(recheck(validateBaseline(raised), [vault({ severity: 'high' }), vault({ file: 'src/b.py', severity: 'critical' })], '2026-01-06')));
+    assert.deepEqual([tighter.findings[1].severity, tighter.findings[1].raisedFrom], ['critical', 'low']);
+    assert.deepEqual(validateBaseline(tighter), tighter);
+  });
+
   it('rejects an unknown source', () => {
     const b = fresh();
     b.findings[0].source = 'semgrep';

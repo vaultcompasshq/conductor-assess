@@ -929,7 +929,12 @@ export function validateBaseline(data: unknown): Baseline {
     if (f.advisories !== undefined && !strings(f.advisories)) fail(`finding ${f.id} has malformed advisories`);
     if (f.new !== undefined && typeof f.new !== 'boolean') fail(`finding ${f.id} has a malformed new flag`);
     if (f.datedFrom !== undefined && !(typeof f.datedFrom === 'string' && FINDING_ID.test(f.datedFrom))) fail(`finding ${f.id} has a malformed datedFrom`);
-    if (f.raisedFrom !== undefined && !SEVERITIES.includes(f.raisedFrom)) fail(`finding ${f.id} has a malformed raisedFrom`);
+    if (f.raisedFrom !== undefined) {
+      if (!SEVERITIES.includes(f.raisedFrom)) fail(`finding ${f.id} has a malformed raisedFrom`);
+      if (f.datedFrom === undefined) fail(`finding ${f.id} has a raisedFrom but no datedFrom`);
+      // SEVERITIES is strictest first, and a listed finding is only tightened.
+      if (SEVERITIES.indexOf(f.raisedFrom) <= SEVERITIES.indexOf(f.severity)) fail(`finding ${f.id} has a raisedFrom that is not laxer than its severity`);
+    }
     if (f.unverified !== undefined && typeof f.unverified !== 'boolean') fail(`finding ${f.id} has a malformed unverified flag`);
     if (f.unverifiedReason !== undefined && typeof f.unverifiedReason !== 'string') fail(`finding ${f.id} has a malformed unverified reason`);
     if (f.unverified && f.status === 'fixed') fail(`finding ${f.id} is fixed but marked unverified`);
