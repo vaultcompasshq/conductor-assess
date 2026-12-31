@@ -877,10 +877,11 @@ describe('conductor-assess CLI', () => {
   });
 });
 
-// Cases that once read as fixed when the finding was not gone, end to end
-// through the CLI with the fake conductor returning conductor 0.14.0's real
-// output for repo1, edited only by removing results or moving their paths.
-describe('missing is not fixed: reproductions', () => {
+// A finding that is missing from a report but not gone must not read as fixed.
+// Checked end to end through the CLI with the fake conductor returning
+// conductor 0.14.0's real output for repo1, edited only by removing results or
+// moving their paths.
+describe('missing is not fixed: end to end', () => {
   const resultsOf = (log: any, name: string) => runOf(log, name).results;
   const counts = (j: any) => j.counts;
   const assess = (root: string, date = '2026-09-01') => {
@@ -1675,7 +1676,7 @@ describe('copies of a vault-guard finding with a control file present', () => {
 
   // The repository's own config can pad git's answer past a
   // small output buffer through include fan-out (five small files, 10^4
-  // matching entries, over 2 MB), which once read as "not partial".
+  // matching entries, over 2 MB). That must not read as "not partial".
   it('a config padded past the output buffer by include fan-out is still refused', () => {
     const { dst, marker, pack } = partialClone();
     git(dst, 'config', 'remote.origin.uploadpack', pack);

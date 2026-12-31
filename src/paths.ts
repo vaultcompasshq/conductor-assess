@@ -400,10 +400,9 @@ export function hasPath(root: string, commit: string, rel: string): boolean {
 // shouldIgnoreFile, isGeneratedArtifact, getGitFilesToScan). Re-check on a
 // vault-guard upgrade. Not mirrored: vault-guard's content-based binary
 // classifier and its config `ignore` patterns (the latter are control files,
-// hashed instead). Checked against 1.15.5: the lists are unchanged since
-// 1.12.1, which first carried them here. A tracked file is skipped by
-// directory name only when the name is a direct child of the root; an
-// untracked one at any depth.
+// hashed instead). Checked against 1.15.5: the lists are the same as in
+// 1.12.1. A tracked file is skipped by directory name only when the name is a
+// direct child of the root; an untracked one at any depth.
 export const VAULT_GUARD_SKIPS_VERSION = '1.15.5';
 const VAULT_GUARD_DIRS = new Set([
   'node_modules', '.git', 'dist', 'build', 'coverage', '.next', '.turbo', '.yarn', 'vendor', '.venv', 'venv',

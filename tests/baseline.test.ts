@@ -640,7 +640,7 @@ describe('suppression through a gate\'s own files', () => {
 
   it("an osv finding named in conductor's suppressed-by-osv-scanner.toml list is suppressed even when no control file changed", () => {
     const b = take([osv('1.2.5', { identity: 'minimist@1.2.5', packageName: 'minimist', advisories: ['GHSA-xvch-5gv4-984h'] })]);
-    const filtered = 'GHSA-xvch-5gv4-984h (review probe, with a comma, and (parens)); counted by osv-scanner once per advisory per lockfile; expiry not reported by osv-scanner';
+    const filtered = 'GHSA-xvch-5gv4-984h (test reason, with a comma, and (parens)); counted by osv-scanner once per advisory per lockfile; expiry not reported by osv-scanner';
     const f = only(recheck(b, [], '2026-01-05', new Set(['package.json', 'package-lock.json']), { osvFiltered: filtered }));
     assert.equal(f.status, 'open');
     assert.deepEqual(f.suppressed!.by, ['osv-scanner.toml, as reported by conductor']);
@@ -1159,7 +1159,7 @@ describe('validateBaseline', () => {
     valid(recheck(b, [vault(), osv('4.17.20')], '2026-01-05', new Set(['src/a.py'])));
   });
 
-  it('refuses a ledger written by the first build', () => {
+  it("refuses a ledger whose findings have source 'pattern'", () => {
     const b = fresh();
     b.findings[0].source = 'pattern';
     assert.throws(() => validateBaseline(b), /assess --force/);
