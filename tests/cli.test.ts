@@ -769,8 +769,9 @@ describe('conductor-assess CLI', () => {
       runConductor(root, { binary: FAKE });
       const lines = readFileSync(pathlog, 'utf8').trim().split('\n');
       assert.equal(lines.length, 2, 'the probe and the run each started once');
-      // Missing entries are dropped and kept entries are given as real paths.
-      const expected = [realpathSync(outsideDir), realpathSync('/usr/bin'), realpathSync('/bin')].join(delimiter);
+      // Missing entries are dropped and kept entries are given as real paths,
+      // each once: where /bin is a link to /usr/bin the two are one entry.
+      const expected = [...new Set([realpathSync(outsideDir), realpathSync('/usr/bin'), realpathSync('/bin')])].join(delimiter);
       for (const line of lines) assert.equal(line, expected);
     } finally {
       for (const [k, v] of Object.entries(saved)) {
