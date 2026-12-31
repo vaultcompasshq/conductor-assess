@@ -291,7 +291,7 @@ describe('readConductorReport', () => {
     const tracked = new Set(['package-lock.json', 'config.py']);
     assert.deepEqual([...osvScannedFrom(r, tracked)!], ['package-lock.json']);
     assert.equal(osvFilteredFrom(r), null);
-    const filtered = 'GHSA-xvch-5gv4-984h (review probe, with a comma, and (parens)); counted by osv-scanner once per advisory per lockfile; expiry not reported by osv-scanner';
+    const filtered = 'GHSA-xvch-5gv4-984h (test reason, with a comma, and (parens)); counted by osv-scanner once per advisory per lockfile; expiry not reported by osv-scanner';
     runOf(r, 'osv-scanner').details['suppressed-by-osv-scanner.toml'] = filtered;
     assert.equal(osvFilteredFrom(r), filtered);
     assert.equal(filteredBy(filtered, 'GHSA-xvch-5gv4-984h'), true);

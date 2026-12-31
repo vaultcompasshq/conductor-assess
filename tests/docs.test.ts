@@ -24,7 +24,7 @@ describe('docs', () => {
     assert.ok(flags.length >= 8, `found ${flags.join(' ')}`);
     for (const flag of flags) assert.ok(readme.includes(`\`${flag}`), flag);
   });
-  it('README names conductor as the only input and no BG rule', () => {
+  it('README names conductor as the only input and no rule id of the form BG00n', () => {
     assert.match(readme, /conductor run --project/);
     assert.doesNotMatch(readme, /BG00\d/);
   });
