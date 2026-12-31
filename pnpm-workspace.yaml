@@ -1,0 +1,10 @@
+# Install only versions published at least seven days ago.
+minimumReleaseAge: 10080
+# The one exception: vault-guard, the pre-commit hook's dev dependency, and
+# its two packages. They come from the same publisher as this package and are
+# pinned to one exact version. An entry has no effect, and can be removed,
+# once the version it names is older than the window above.
+minimumReleaseAgeExclude:
+  - '@vaultcompass/vault-guard@1.15.5'
+  - '@vaultcompass/vault-guard-core@1.15.5'
+  - '@vaultcompass/vault-guard-telemetry@1.15.5'

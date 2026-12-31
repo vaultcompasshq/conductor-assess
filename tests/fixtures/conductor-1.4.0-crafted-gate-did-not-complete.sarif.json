@@ -1,0 +1,103 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "dep-guard", "rules": [] } },
+      "results": [],
+      "invocations": [{ "executionSuccessful": true }],
+      "properties": {
+        "enforced": true,
+        "stage": "commit",
+        "details": { "mode": "audit", "online": false, "lookups": 0, "skipped-by-deadline": 0 }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "vault-guard",
+          "rules": [],
+          "notifications": [{ "id": "conductor/gate-did-not-complete", "name": "gate-did-not-complete" }]
+        }
+      },
+      "results": [],
+      "invocations": [
+        {
+          "executionSuccessful": false,
+          "toolExecutionNotifications": [
+            {
+              "descriptor": { "id": "conductor/gate-did-not-complete" },
+              "level": "error",
+              "message": {
+                "text": "vault-guard ran and did not complete (gate-error), so nothing was verified by this run: the gate exited 2, which it uses for \"could not run\"."
+              },
+              "properties": {
+                "details": {
+                  "role": "secrets",
+                  "product": "vault-guard",
+                  "reason": "gate-error",
+                  "exitCode": 2
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "properties": { "enforced": true, "stage": "commit" }
+    },
+    {
+      "tool": { "driver": { "name": "gitleaks", "rules": [] } },
+      "results": [],
+      "invocations": [{ "executionSuccessful": true }],
+      "properties": { "enforced": true, "stage": "ci" }
+    },
+    {
+      "tool": { "driver": { "name": "osv-scanner", "rules": [] } },
+      "results": [],
+      "invocations": [{ "executionSuccessful": true }],
+      "properties": {
+        "enforced": true,
+        "stage": "ci",
+        "details": { "lockfiles": "1 (package-lock.json)", "sources-with-findings": 0 }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "conductor",
+          "version": "1.4.0",
+          "rules": [{ "id": "conductor/gate-failed", "name": "gate-failed" }]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "conductor/gate-failed",
+          "level": "error",
+          "message": {
+            "text": "The \"secrets\" gate did not complete: the gate exited 2, which it uses for \"could not run\". Nothing was verified by this gate."
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "critical",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "role": "secrets",
+              "product": "vault-guard",
+              "detail": "the gate exited 2, which it uses for \"could not run\".",
+              "stderr": null
+            }
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": ".guardrails.yaml", "uriBaseId": "%SRCROOT%" }
+              }
+            }
+          ]
+        }
+      ],
+      "invocations": [{ "executionSuccessful": false }]
+    }
+  ]
+}

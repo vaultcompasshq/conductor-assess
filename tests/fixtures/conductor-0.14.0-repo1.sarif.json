@@ -1,0 +1,801 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dep-guard",
+          "version": "0.16.1",
+          "rules": [
+            {
+              "id": "dep-guard/install-script",
+              "name": "install-script"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "dep-guard/install-script",
+          "level": "note",
+          "message": {
+            "text": "\"esbuild\" runs an install script when it is installed; this scan has no earlier revision to compare against, so it cannot say whether that is new."
+          },
+          "properties": {
+            "blocking": false,
+            "severity": "low",
+            "severityIsDerived": false,
+            "fingerprintStability": "stable",
+            "details": {
+              "signal": "present",
+              "specifier": "0.19.2",
+              "depType": "dependencies",
+              "kind": "added"
+            }
+          },
+          "partialFingerprints": {
+            "dep-guard/v1": "1e41def3056b44ed4ec1ec04dc1a81633646206432ed9881d3330eb0a09a4754"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "esbuild"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "enforced": true,
+        "stage": "commit",
+        "details": {
+          "mode": "audit",
+          "corpusBuiltAt": "2026-10-19T16:57:31.011Z",
+          "lockfileFormat": "npm",
+          "online": false,
+          "lookups": 0,
+          "skipped-by-deadline": 0
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "vault-guard",
+          "version": "1.12.1",
+          "rules": [
+            {
+              "id": "vault-guard/aws-access",
+              "name": "aws-access"
+            },
+            {
+              "id": "vault-guard/secret-generic",
+              "name": "secret-generic"
+            },
+            {
+              "id": "vault-guard/stripe",
+              "name": "stripe"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "vault-guard/aws-access",
+          "level": "error",
+          "message": {
+            "text": "Possible secret of type 'aws-access'"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "critical",
+            "severityIsDerived": false,
+            "fingerprintStability": "positional",
+            "details": {
+              "type": "aws-access",
+              "severity": "critical",
+              "line": 3,
+              "columnZeroBased": 23,
+              "offset": 72,
+              "value": "AKIA…(20c)"
+            }
+          },
+          "partialFingerprints": {
+            "vault-guard/v1": "b31ebf35971bb37f42b3b10ae6a96b28fb056aa23d54593be44386c2d719824a"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 24
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "vault-guard/secret-generic",
+          "level": "error",
+          "message": {
+            "text": "Possible secret of type 'secret-generic'"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": false,
+            "fingerprintStability": "positional",
+            "details": {
+              "type": "secret-generic",
+              "severity": "high",
+              "line": 4,
+              "columnZeroBased": 16,
+              "offset": 111,
+              "value": "Secr…(50c)"
+            }
+          },
+          "partialFingerprints": {
+            "vault-guard/v1": "d06bc6553bcaee132e25b37cbb4674ad979fd87ad89f2a3bde569328ed36a3f7"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 17
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "vault-guard/stripe",
+          "level": "error",
+          "message": {
+            "text": "Possible secret of type 'stripe'"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "critical",
+            "severityIsDerived": false,
+            "fingerprintStability": "positional",
+            "details": {
+              "type": "stripe",
+              "severity": "critical",
+              "line": 5,
+              "columnZeroBased": 26,
+              "offset": 190,
+              "value": "sk_l…(50c)"
+            }
+          },
+          "partialFingerprints": {
+            "vault-guard/v1": "7593bcc5b5afcdc67a617a4c613ec1551507a68244eb708fc3fd530be1b72e8d"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 27
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "enforced": true,
+        "stage": "commit",
+        "details": {
+          "filesScanned": 4,
+          "patternsActive": 59,
+          "ignoredReported": false
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "intent-guard",
+          "version": "1.5.2",
+          "rules": []
+        }
+      },
+      "results": [],
+      "properties": {
+        "enforced": false,
+        "stage": "ci",
+        "details": {
+          "contractFound": false,
+          "contractFrozen": false,
+          "driftOverall": null,
+          "driftAction": "proceed",
+          "driftCategories": null,
+          "budgetAction": null,
+          "reasons": []
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "gitleaks",
+          "version": "8.30.1",
+          "rules": [
+            {
+              "id": "gitleaks/generic-api-key",
+              "name": "generic-api-key"
+            },
+            {
+              "id": "gitleaks/stripe-access-token",
+              "name": "stripe-access-token"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "gitleaks/generic-api-key",
+          "level": "error",
+          "message": {
+            "text": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations."
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "commit": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc",
+              "date": "2026-10-28T03:40:48Z",
+              "entropy": 4.221928,
+              "tags": []
+            }
+          },
+          "partialFingerprints": {
+            "gitleaks/v1": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc:src/config.js:generic-api-key:3"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 15,
+                  "endColumn": 45
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "gitleaks/generic-api-key",
+          "level": "error",
+          "message": {
+            "text": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations."
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "commit": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc",
+              "date": "2026-10-28T03:40:48Z",
+              "entropy": 5.2719283,
+              "tags": []
+            }
+          },
+          "partialFingerprints": {
+            "gitleaks/v1": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc:src/config.js:generic-api-key:4"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 15,
+                  "endColumn": 68
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "gitleaks/stripe-access-token",
+          "level": "error",
+          "message": {
+            "text": "Found a Stripe Access Token, posing a risk to payment processing services and sensitive financial data."
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "commit": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc",
+              "date": "2026-10-28T03:40:48Z",
+              "entropy": 5.243856,
+              "tags": []
+            }
+          },
+          "partialFingerprints": {
+            "gitleaks/v1": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc:src/config.js:stripe-access-token:5"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 28,
+                  "endColumn": 78
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "enforced": true,
+        "stage": "ci",
+        "details": {
+          "entries-raw": 3,
+          "entries-distinct": 3
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "osv-scanner",
+          "version": "2.4.0",
+          "rules": [
+            {
+              "id": "osv-scanner/GHSA-29mw-wpgm-hmr9",
+              "name": "GHSA-29mw-wpgm-hmr9"
+            },
+            {
+              "id": "osv-scanner/GHSA-35jh-r3h4-6jhm",
+              "name": "GHSA-35jh-r3h4-6jhm"
+            },
+            {
+              "id": "osv-scanner/GHSA-67mh-4wv8-2f99",
+              "name": "GHSA-67mh-4wv8-2f99"
+            },
+            {
+              "id": "osv-scanner/GHSA-f23m-r3pf-42rh",
+              "name": "GHSA-f23m-r3pf-42rh"
+            },
+            {
+              "id": "osv-scanner/GHSA-p6mc-m468-83gw",
+              "name": "GHSA-p6mc-m468-83gw"
+            },
+            {
+              "id": "osv-scanner/GHSA-r5fr-rjxr-66jc",
+              "name": "GHSA-r5fr-rjxr-66jc"
+            },
+            {
+              "id": "osv-scanner/GHSA-xvch-5gv4-984h",
+              "name": "GHSA-xvch-5gv4-984h"
+            },
+            {
+              "id": "osv-scanner/GHSA-xxjr-mmjv-4gpg",
+              "name": "GHSA-xxjr-mmjv-4gpg"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "osv-scanner/GHSA-67mh-4wv8-2f99",
+          "level": "warning",
+          "message": {
+            "text": "esbuild enables any website to send any requests to the development server and read the response"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "medium",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "0.19.2",
+              "ecosystem": "npm",
+              "aliases": [],
+              "cvss": 5.3,
+              "fixedVersion": "0.25.0"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-67mh-4wv8-2f99|esbuild|0.19.2|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "esbuild"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-29mw-wpgm-hmr9",
+          "level": "warning",
+          "message": {
+            "text": "Regular Expression Denial of Service (ReDoS) in lodash"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "medium",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.15",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2020-28500"
+              ],
+              "cvss": 5.3,
+              "fixedVersion": "4.17.21"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-29mw-wpgm-hmr9|lodash|4.17.15|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-35jh-r3h4-6jhm",
+          "level": "error",
+          "message": {
+            "text": "Command Injection in lodash"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.15",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2021-23337"
+              ],
+              "cvss": 7.2,
+              "fixedVersion": "4.17.21"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-35jh-r3h4-6jhm|lodash|4.17.15|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-f23m-r3pf-42rh",
+          "level": "warning",
+          "message": {
+            "text": "lodash vulnerable to Prototype Pollution via array path bypass in `_.unset` and `_.omit`"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "medium",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.15",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2026-2950"
+              ],
+              "cvss": 6.5,
+              "fixedVersion": "4.18.0"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-f23m-r3pf-42rh|lodash|4.17.15|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-p6mc-m468-83gw",
+          "level": "error",
+          "message": {
+            "text": "Prototype Pollution in lodash"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.15",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2020-8203"
+              ],
+              "cvss": 7.4,
+              "fixedVersion": "4.17.19"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-p6mc-m468-83gw|lodash|4.17.15|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-r5fr-rjxr-66jc",
+          "level": "error",
+          "message": {
+            "text": "lodash vulnerable to Code Injection via `_.template` imports key names"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.15",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2026-4800"
+              ],
+              "cvss": 8.1,
+              "fixedVersion": "4.18.0"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-r5fr-rjxr-66jc|lodash|4.17.15|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-xxjr-mmjv-4gpg",
+          "level": "warning",
+          "message": {
+            "text": "Lodash has Prototype Pollution Vulnerability in `_.unset` and `_.omit` functions"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "medium",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.15",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2025-13465"
+              ],
+              "cvss": 6.9,
+              "fixedVersion": "4.17.23"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-xxjr-mmjv-4gpg|lodash|4.17.15|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-xvch-5gv4-984h",
+          "level": "error",
+          "message": {
+            "text": "Prototype Pollution in minimist"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "critical",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "1.2.5",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2021-44906"
+              ],
+              "cvss": 9.8,
+              "fixedVersion": "1.2.6"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-xvch-5gv4-984h|minimist|1.2.5|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "minimist"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "enforced": true,
+        "stage": "ci",
+        "details": {
+          "lockfiles": "1 (package-lock.json)",
+          "sources-with-findings": 1
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "conductor",
+          "version": "0.14.0",
+          "rules": [],
+          "notifications": [
+            {
+              "id": "conductor/gate-not-enforced",
+              "name": "gate-not-enforced"
+            }
+          ]
+        }
+      },
+      "results": [],
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolExecutionNotifications": [
+            {
+              "descriptor": {
+                "id": "conductor/gate-not-enforced"
+              },
+              "level": "note",
+              "message": {
+                "text": "The intent gate (intent-guard) has enforce: false, so its verdict did not reach the exit code. It reported 0 blocking finding(s) and exited 0."
+              },
+              "properties": {
+                "details": {
+                  "role": "intent",
+                  "product": "intent-guard",
+                  "enforced": false,
+                  "couldNotRun": null,
+                  "blockingFindings": 0,
+                  "exitBlocks": false
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

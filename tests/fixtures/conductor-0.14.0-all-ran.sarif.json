@@ -1,0 +1,397 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dep-guard",
+          "version": "0.11.1",
+          "rules": []
+        }
+      },
+      "results": [],
+      "properties": {
+        "enforced": true,
+        "stage": "commit",
+        "details": {
+          "mode": "audit",
+          "corpusBuiltAt": "2026-10-08T01:15:59.133Z",
+          "lockfileFormat": "npm",
+          "online": false,
+          "lookups": 0,
+          "skipped-by-deadline": 0
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "vault-guard",
+          "version": "1.9.1",
+          "rules": [
+            {
+              "id": "vault-guard/github-token",
+              "name": "github-token"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "vault-guard/github-token",
+          "level": "error",
+          "message": {
+            "text": "Possible secret of type 'github-token'"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "critical",
+            "severityIsDerived": false,
+            "fingerprintStability": "positional",
+            "details": {
+              "type": "github-token",
+              "severity": "critical",
+              "line": 1,
+              "columnZeroBased": 16,
+              "offset": 16,
+              "value": "ghp_\u2026(40c)"
+            }
+          },
+          "partialFingerprints": {
+            "vault-guard/v1": "2c736e3f1c7c727aac738c34f9a6d4cecd42cd095fba6731b6f23bb091bac751"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "config.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 17
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "enforced": true,
+        "stage": "commit",
+        "details": {
+          "filesScanned": 3,
+          "patternsActive": 59,
+          "ignoredReported": false
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "gitleaks",
+          "version": "8.30.1",
+          "rules": [
+            {
+              "id": "gitleaks/github-pat",
+              "name": "github-pat"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "gitleaks/github-pat",
+          "level": "error",
+          "message": {
+            "text": "Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content exposure."
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "commit": "2ae1129d64f34ecdf15ff71f487b31aa8001a7fd",
+              "date": "2026-10-27T01:38:37Z",
+              "entropy": 4.5653114,
+              "tags": []
+            }
+          },
+          "partialFingerprints": {
+            "gitleaks/v1": "2ae1129d64f34ecdf15ff71f487b31aa8001a7fd:config.py:github-pat:1"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "config.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 17,
+                  "endColumn": 56
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "enforced": true,
+        "stage": "ci",
+        "details": {
+          "entries-raw": 1,
+          "entries-distinct": 1
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "osv-scanner",
+          "version": "2.6.0",
+          "rules": [
+            {
+              "id": "osv-scanner/GHSA-29mw-wpgm-hmr9",
+              "name": "GHSA-29mw-wpgm-hmr9"
+            },
+            {
+              "id": "osv-scanner/GHSA-35jh-r3h4-6jhm",
+              "name": "GHSA-35jh-r3h4-6jhm"
+            },
+            {
+              "id": "osv-scanner/GHSA-f23m-r3pf-42rh",
+              "name": "GHSA-f23m-r3pf-42rh"
+            },
+            {
+              "id": "osv-scanner/GHSA-r5fr-rjxr-66jc",
+              "name": "GHSA-r5fr-rjxr-66jc"
+            },
+            {
+              "id": "osv-scanner/GHSA-xxjr-mmjv-4gpg",
+              "name": "GHSA-xxjr-mmjv-4gpg"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "osv-scanner/GHSA-29mw-wpgm-hmr9",
+          "level": "warning",
+          "message": {
+            "text": "Regular Expression Denial of Service (ReDoS) in lodash"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "medium",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.20",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2020-28500"
+              ],
+              "cvss": 5.3,
+              "fixedVersion": "4.17.21"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-29mw-wpgm-hmr9|lodash|4.17.20|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-35jh-r3h4-6jhm",
+          "level": "error",
+          "message": {
+            "text": "Command Injection in lodash"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.20",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2021-23337"
+              ],
+              "cvss": 7.2,
+              "fixedVersion": "4.17.21"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-35jh-r3h4-6jhm|lodash|4.17.20|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-f23m-r3pf-42rh",
+          "level": "warning",
+          "message": {
+            "text": "lodash vulnerable to Prototype Pollution via array path bypass in `_.unset` and `_.omit`"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "medium",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.20",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2026-2950"
+              ],
+              "cvss": 6.5,
+              "fixedVersion": "4.18.0"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-f23m-r3pf-42rh|lodash|4.17.20|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-r5fr-rjxr-66jc",
+          "level": "error",
+          "message": {
+            "text": "lodash vulnerable to Code Injection via `_.template` imports key names"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.20",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2026-4800"
+              ],
+              "cvss": 8.1,
+              "fixedVersion": "4.18.0"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-r5fr-rjxr-66jc|lodash|4.17.20|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "osv-scanner/GHSA-xxjr-mmjv-4gpg",
+          "level": "warning",
+          "message": {
+            "text": "Lodash has Prototype Pollution Vulnerability in `_.unset` and `_.omit` functions"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "medium",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "version": "4.17.20",
+              "ecosystem": "npm",
+              "aliases": [
+                "CVE-2025-13465"
+              ],
+              "cvss": 6.9,
+              "fixedVersion": "4.17.23"
+            }
+          },
+          "partialFingerprints": {
+            "osv-scanner/v1": "GHSA-xxjr-mmjv-4gpg|lodash|4.17.20|package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "kind": "package",
+                  "fullyQualifiedName": "lodash"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "enforced": true,
+        "stage": "ci",
+        "details": {
+          "lockfiles": "1 (package-lock.json)",
+          "sources-with-findings": 1
+        }
+      }
+    }
+  ]
+}

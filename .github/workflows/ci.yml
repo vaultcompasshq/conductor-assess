@@ -1,0 +1,147 @@
+name: CI
+
+# "edited" is in the list so that a changed pull request title or description
+# is checked again. An edit reruns every job rather than the text check alone:
+# a job skipped by a condition counts as a success for a required check, so
+# skipping the tests on an edit could hide a failure from the push before it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A new push to the same pull request stops the run for the push before it.
+# Every other run has a group of its own, so none is cancelled or replaced.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The title, the description and the commits of a pull request are as public
+  # as a file, and "pnpm lint" reads only files. Nothing is installed here: the
+  # hygiene guard needs Node.js and git alone.
+  pull-request-text:
+    name: Pull request text and commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Untrusted text (the title and the description) reaches the script only
+    # through these variables, never through an expression inside "run:".
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        # Both ends of the pull request's commit range have to be here.
+        fetch-depth: 0
+
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22.x
+
+    - name: Check that the range is two commit ids
+      run: |
+        set -euo pipefail
+        for sha in "$BASE_SHA" "$HEAD_SHA"; do
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The pull request's base or head is not a 40-character commit id."
+            exit 1
+          fi
+        done
+
+    - name: Refuse bot co-author trailers
+      run: |
+        set -euo pipefail
+        pattern='^Co-authored-by:.*(cursoragent@cursor\.com|noreply@anthropic\.com|\[bot\])'
+        commits="$(git rev-list "$BASE_SHA..$HEAD_SHA")"
+        if [[ -z "$commits" ]]; then
+          echo "::error::The pull request's range names no commits, so nothing was checked."
+          exit 1
+        fi
+        count=0
+        failures=0
+        while IFS= read -r sha; do
+          count=$((count + 1))
+          message="$(git log -1 --format=%B "$sha")"
+          trailer="$(grep -iE "$pattern" <<< "$message" || true)"
+          if [[ -n "$trailer" ]]; then
+            echo "Offending commit: $sha"
+            echo "Trailer: $trailer"
+            failures=1
+          fi
+        done <<< "$commits"
+        if [[ "$failures" -ne 0 ]]; then
+          echo "::error::A co-author trailer from an editor or a bot puts that account in the contributors graph. Remove the trailer and push again."
+          exit 1
+        fi
+        echo "Checked $count commit(s) for bot co-author trailers; none found."
+
+    # A Dependabot pull request quotes the upstream project's release notes in
+    # its description, dashes included, and nobody here can reword them, so
+    # only its commits are checked. The test is on who opened the pull request,
+    # which its contents cannot change.
+    - name: Check the title, the description and the commits (hygiene guard)
+      env:
+        PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        PR_TITLE: ${{ github.event.pull_request.title }}
+        PR_BODY: ${{ github.event.pull_request.body }}
+      run: |
+        set -euo pipefail
+        args=(--commits "$BASE_SHA..$HEAD_SHA")
+        if [[ "$PR_AUTHOR" == 'dependabot[bot]' ]]; then
+          echo "Opened by Dependabot: the title and description quote upstream text and are not checked."
+        else
+          printf '%s\n' "$PR_TITLE" > "$RUNNER_TEMP/pr-title.txt"
+          printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr-body.txt"
+          args+=(--text "$RUNNER_TEMP/pr-title.txt" --text "$RUNNER_TEMP/pr-body.txt")
+        fi
+        node scripts/check-public-hygiene.mjs "${args[@]}"
+
+  ci:
+    name: ci (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.x', '24.x']
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ matrix.node }}
+        check-latest: true
+        cache: 'pnpm'
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile
+
+    - name: Build
+      run: pnpm build
+
+    - name: Typecheck
+      run: pnpm typecheck
+
+    - name: Lint (public repository hygiene guard)
+      run: pnpm lint
+
+    - name: Run tests
+      run: pnpm test

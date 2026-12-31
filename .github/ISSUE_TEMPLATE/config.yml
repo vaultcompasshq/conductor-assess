@@ -1,0 +1,14 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A dependency finding is wrong (dep-guard)
+    url: https://github.com/vaultcompasshq/dep-guard/issues/new/choose
+    about: conductor-assess does not decide findings. Report a wrong dependencies-gate finding to dep-guard.
+  - name: A secrets finding is wrong (vault-guard)
+    url: https://github.com/vaultcompasshq/vault-guard/issues/new/choose
+    about: conductor-assess does not decide findings. Report a wrong secrets-gate finding to vault-guard.
+  - name: conductor's report or run is wrong
+    url: https://github.com/vaultcompasshq/conductor/issues/new/choose
+    about: conductor-assess reads conductor's report as it is. Report a problem with conductor run to conductor.
+  - name: Report a security vulnerability
+    url: https://github.com/vaultcompasshq/conductor-assess/security/policy
+    about: Please do not open a public issue for security reports. Follow SECURITY.md to report privately by email.

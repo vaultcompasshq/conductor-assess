@@ -1,0 +1,9 @@
+{"version":"2.1.0","runs":[
+{"tool":{"driver":{"name":"dep-guard","version":"0.16.1"}},"results":[],"properties":{"details":{"mode":"audit","online":false,"lookups":0,"skipped-by-deadline":0}}},
+{"tool":{"driver":{"name":"vault-guard","version":"1.12.1"}},"results":[]},
+{"tool":{"driver":{"name":"gitleaks","version":"8.30.1"}},"results":[]},
+{"tool":{"driver":{"name":"osv-scanner","version":"2.4.0"}},"results":[]},
+{"tool":{"driver":{"name":"conductor","version":"0.14.0"}},"invocations":[{"executionSuccessful":true}],"results":[
+ {"ruleId":"conductor/blocking-count-mismatch","level":"note","message":{"text":"vault-guard reported 1 blocking finding(s) at threshold \"high\" but the umbrella reconstructed 0."},"properties":{"blocking":false,"severity":"info","details":{"role":"secrets","product":"vault-guard"}}}
+]}
+]}

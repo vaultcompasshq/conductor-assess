@@ -1,0 +1,71 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": { "driver": { "name": "dep-guard", "rules": [] } },
+      "results": [],
+      "invocations": [{ "executionSuccessful": true }],
+      "properties": {
+        "enforced": true,
+        "stage": "commit",
+        "details": { "mode": "audit", "online": false, "lookups": 0, "skipped-by-deadline": 0 }
+      }
+    },
+    {
+      "tool": { "driver": { "name": "vault-guard", "rules": [] } },
+      "results": [],
+      "invocations": [{ "executionSuccessful": true }],
+      "properties": {
+        "enforced": true,
+        "stage": "commit",
+        "details": {
+          "filesScanned": 3,
+          "patternsActive": 59,
+          "placeholderSkips": 0,
+          "ignoredReported": false
+        }
+      }
+    },
+    {
+      "tool": { "driver": { "name": "gitleaks", "rules": [] } },
+      "results": [],
+      "invocations": [{ "executionSuccessful": true }],
+      "properties": { "enforced": true, "stage": "ci" }
+    },
+    {
+      "tool": { "driver": { "name": "osv-scanner", "rules": [] } },
+      "results": [],
+      "invocations": [{ "executionSuccessful": true }],
+      "properties": { "enforced": true, "stage": "ci" }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "conductor",
+          "version": "1.4.0",
+          "rules": [],
+          "notifications": [{ "id": "conductor/nothing-to-scan", "name": "nothing-to-scan" }]
+        }
+      },
+      "results": [],
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolExecutionNotifications": [
+            {
+              "descriptor": { "id": "conductor/nothing-to-scan" },
+              "level": "note",
+              "message": {
+                "text": "osv-scanner read no lockfile, so nothing was scanned; the verdict is clean because there was nothing to read, not because a scan found nothing."
+              },
+              "properties": {
+                "details": { "role": "vulnerabilities", "product": "osv-scanner" }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

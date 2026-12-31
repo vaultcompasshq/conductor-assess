@@ -1,0 +1,426 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dep-guard",
+          "version": "0.16.1",
+          "rules": []
+        }
+      },
+      "results": [],
+      "properties": {
+        "enforced": true,
+        "stage": "commit",
+        "details": {
+          "mode": "audit",
+          "corpusBuiltAt": "2026-10-19T16:57:31.011Z",
+          "lockfileFormat": "none",
+          "online": false,
+          "lookups": 0,
+          "skipped-by-deadline": 0
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "vault-guard",
+          "version": "1.12.1",
+          "rules": [
+            {
+              "id": "vault-guard/aws-access",
+              "name": "aws-access"
+            },
+            {
+              "id": "vault-guard/secret-generic",
+              "name": "secret-generic"
+            },
+            {
+              "id": "vault-guard/stripe",
+              "name": "stripe"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "vault-guard/aws-access",
+          "level": "error",
+          "message": {
+            "text": "Possible secret of type 'aws-access'"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "critical",
+            "severityIsDerived": false,
+            "fingerprintStability": "positional",
+            "details": {
+              "type": "aws-access",
+              "severity": "critical",
+              "line": 3,
+              "columnZeroBased": 23,
+              "offset": 72,
+              "value": "AKIA…(20c)"
+            }
+          },
+          "partialFingerprints": {
+            "vault-guard/v1": "b31ebf35971bb37f42b3b10ae6a96b28fb056aa23d54593be44386c2d719824a"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 24
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "vault-guard/secret-generic",
+          "level": "error",
+          "message": {
+            "text": "Possible secret of type 'secret-generic'"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": false,
+            "fingerprintStability": "positional",
+            "details": {
+              "type": "secret-generic",
+              "severity": "high",
+              "line": 4,
+              "columnZeroBased": 16,
+              "offset": 111,
+              "value": "Secr…(50c)"
+            }
+          },
+          "partialFingerprints": {
+            "vault-guard/v1": "d06bc6553bcaee132e25b37cbb4674ad979fd87ad89f2a3bde569328ed36a3f7"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 17
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "vault-guard/stripe",
+          "level": "error",
+          "message": {
+            "text": "Possible secret of type 'stripe'"
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "critical",
+            "severityIsDerived": false,
+            "fingerprintStability": "positional",
+            "details": {
+              "type": "stripe",
+              "severity": "critical",
+              "line": 5,
+              "columnZeroBased": 26,
+              "offset": 190,
+              "value": "sk_l…(50c)"
+            }
+          },
+          "partialFingerprints": {
+            "vault-guard/v1": "7593bcc5b5afcdc67a617a4c613ec1551507a68244eb708fc3fd530be1b72e8d"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 27
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "enforced": true,
+        "stage": "commit",
+        "details": {
+          "filesScanned": 10,
+          "patternsActive": 59,
+          "ignoredReported": false
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "intent-guard",
+          "version": "1.5.2",
+          "rules": []
+        }
+      },
+      "results": [],
+      "properties": {
+        "enforced": false,
+        "stage": "ci",
+        "details": {
+          "contractFound": false,
+          "contractFrozen": false,
+          "driftOverall": null,
+          "driftAction": "proceed",
+          "driftCategories": null,
+          "budgetAction": null,
+          "reasons": []
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "gitleaks",
+          "version": "8.30.1",
+          "rules": [
+            {
+              "id": "gitleaks/generic-api-key",
+              "name": "generic-api-key"
+            },
+            {
+              "id": "gitleaks/stripe-access-token",
+              "name": "stripe-access-token"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "gitleaks/generic-api-key",
+          "level": "error",
+          "message": {
+            "text": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations."
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "commit": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc",
+              "date": "2026-10-28T03:40:48Z",
+              "entropy": 4.221928,
+              "tags": []
+            }
+          },
+          "partialFingerprints": {
+            "gitleaks/v1": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc:src/config.js:generic-api-key:3"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 15,
+                  "endColumn": 45
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "gitleaks/generic-api-key",
+          "level": "error",
+          "message": {
+            "text": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations."
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "commit": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc",
+              "date": "2026-10-28T03:40:48Z",
+              "entropy": 5.2719283,
+              "tags": []
+            }
+          },
+          "partialFingerprints": {
+            "gitleaks/v1": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc:src/config.js:generic-api-key:4"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 15,
+                  "endColumn": 68
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "gitleaks/stripe-access-token",
+          "level": "error",
+          "message": {
+            "text": "Found a Stripe Access Token, posing a risk to payment processing services and sensitive financial data."
+          },
+          "properties": {
+            "blocking": true,
+            "severity": "high",
+            "severityIsDerived": true,
+            "fingerprintStability": "stable",
+            "details": {
+              "commit": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc",
+              "date": "2026-10-28T03:40:48Z",
+              "entropy": 5.243856,
+              "tags": []
+            }
+          },
+          "partialFingerprints": {
+            "gitleaks/v1": "62c0b1c0d4fa5c88f7e3cb31692ece5d3fb927cc:src/config.js:stripe-access-token:5"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/config.js",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 28,
+                  "endColumn": 78
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "enforced": true,
+        "stage": "ci",
+        "details": {
+          "entries-raw": 3,
+          "entries-distinct": 3
+        }
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "osv-scanner",
+          "version": "2.4.0",
+          "rules": []
+        }
+      },
+      "results": [],
+      "properties": {
+        "enforced": true,
+        "stage": "ci"
+      }
+    },
+    {
+      "tool": {
+        "driver": {
+          "name": "conductor",
+          "version": "0.14.0",
+          "rules": [
+            {
+              "id": "conductor/nothing-to-scan",
+              "name": "nothing-to-scan"
+            }
+          ],
+          "notifications": [
+            {
+              "id": "conductor/gate-not-enforced",
+              "name": "gate-not-enforced"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "conductor/nothing-to-scan",
+          "level": "note",
+          "message": {
+            "text": "osv-scanner read no lockfile, so nothing was scanned; the verdict is clean because there was nothing to read, not because a scan found nothing."
+          },
+          "properties": {
+            "blocking": false,
+            "severity": "info",
+            "severityIsDerived": true,
+            "fingerprintStability": "none",
+            "details": {
+              "role": "vulnerabilities",
+              "product": "osv-scanner"
+            }
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".guardrails.yaml",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolExecutionNotifications": [
+            {
+              "descriptor": {
+                "id": "conductor/gate-not-enforced"
+              },
+              "level": "note",
+              "message": {
+                "text": "The intent gate (intent-guard) has enforce: false, so its verdict did not reach the exit code. It reported 0 blocking finding(s) and exited 0."
+              },
+              "properties": {
+                "details": {
+                  "role": "intent",
+                  "product": "intent-guard",
+                  "enforced": false,
+                  "couldNotRun": null,
+                  "blockingFindings": 0,
+                  "exitBlocks": false
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

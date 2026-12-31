@@ -1,0 +1,84 @@
+# Changelog
+
+## [Unreleased]
+
+## [1.0.0] - 2027-01-16
+
+First public release.
+
+conductor assess audits the code a repository already has. It reads the
+report `conductor run` writes, turns it into a dated remediation ledger
+mapped to OWASP ASVS 4.0.3 and related SOC 2 criteria, and re-checks that
+ledger until each finding is gone. It is preparation for a CASA or SOC 2
+assessment, not the assessment.
+
+### Commands
+
+- `conductor-assess assess` takes the baseline. It writes the ledger,
+  `baseline.json`, and `ASSESSMENT.md` (a checklist, an improvements list and
+  a guardrails handoff) to `.conductor-assess/`, or to `--out`.
+- `conductor-assess status` re-checks the committed ledger and says what is
+  fixed, open, overdue, suppressed, unverified or new. `--format json` prints
+  the summary as JSON.
+
+Findings come only from dep-guard, vault-guard, gitleaks and osv-scanner, run
+by conductor 0.14.0 or later. A due date counts from the day a finding was
+first seen: critical 7 days, high 30, medium 90, low 180.
+
+### Exit codes
+
+- 0: nothing is overdue and everything was checked.
+- 1: at least one finding is overdue.
+- 2: something could not be checked, or an error. It outranks 1.
+
+### Limits
+
+- Assess only repositories you trust: conductor runs gate programs the
+  repository can choose. See SECURITY.md.
+- All four gates are required. One that did not run is a coverage gap: its
+  findings stay unverified and the exit code is 2. The same holds for a
+  vault-guard run that examined nothing, even when the flagged file was
+  deleted, because the report cannot tell the two apart. So a repository in
+  which vault-guard has nothing to scan exits 2 on every run. conductor writes
+  no note for a full dep-guard run that examined nothing.
+- An intent-guard that is enabled, as `conductor init` writes it, and not
+  installed also exits 2 on every run. Install it, or set `enabled: false`
+  under `gates.intent` in `.guardrails.yaml`.
+- dep-guard online lookups that its deadline cut off make dep-guard a gap,
+  and turning the lookups off does not close a finding last reported with
+  them on.
+- `assess --report` takes a report from a full run only. One made with a
+  trust base or `--staged` is refused.
+- `status` exits 2 in a GitHub Actions `pull_request` job, where conductor
+  refuses to run without a trust base. Run it on `push` or `schedule`.
+- The report reader is written to conductor 0.14.0 and 1.4.0. A `conductor/*`
+  id it does not know, from a later conductor, is a coverage gap (exit 2)
+  whichever gate it names, intent-guard included, or when it names none. The
+  gap line says to upgrade conductor-assess. A result or notification that
+  cannot be read is a gap in the same way, a result with a field of the wrong
+  type included, and a ledger that `status` would refuse is never written.
+- Text from conductor's report is printed on one line, with control characters
+  shown as `{U+000A}`, anything over 300 characters cut in the middle, and
+  Markdown escaped in `ASSESSMENT.md`.
+- `assess --force` replaces an existing ledger and restarts every due date, so
+  an overdue finding is no longer overdue. The command says so, and the new
+  ledger records under `replaced` when it happened and how many open and
+  overdue findings the old one held. That is a courtesy record, not evidence:
+  the git history is what cannot be edited this way.
+- `status` needs a full clone. A partial clone is refused, and in a shallow
+  clone a gitleaks finding that is not reported stays unverified.
+- A finding that disappears after its gate's own ignore or tuning files
+  changed is suppressed, not fixed, and keeps its due date. There is no manual
+  close.
+- When a repository has any vault-guard control file, a copy git records of a
+  flagged file keeps the finding unverified.
+  `vault-guard init` writes a `.vault-guard.json` by default, so this applies
+  wherever it has run.
+- Some changes still read as fixed although the finding is not gone, such as
+  an inline vault-guard ignore directive, a gate option turned off in
+  `.guardrails.yaml` or a gate version that no longer reports a rule. The
+  README lists them.
+- A forged ledger that was committed, or one kept outside the repository with
+  `--out`, is not detected.
+
+Ledgers written under the tool's former name, baseline-guard, are still read.

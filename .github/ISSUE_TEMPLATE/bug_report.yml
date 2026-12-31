@@ -1,0 +1,67 @@
+name: Bug report
+description: Something is broken in conductor-assess itself
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. conductor-assess scans nothing itself: every finding comes from conductor's report. If a finding is wrong (a dependency, a secret), report it to that gate's repository instead. The links are on the new issue page. Please do not paste secrets, keys or private paths.
+  - type: input
+    id: version
+    attributes:
+      label: conductor-assess version
+      description: Output of `conductor-assess --version`
+    validations:
+      required: true
+  - type: input
+    id: conductor-version
+    attributes:
+      label: conductor version
+      description: Output of `conductor --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: command
+    attributes:
+      label: Which command?
+      options:
+        - assess
+        - status
+        - status --format json
+        - assess --report
+    validations:
+      required: true
+  - type: input
+    id: exit
+    attributes:
+      label: Exit code
+      placeholder: 0, 1 or 2
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The summary line and any "Not run", "Not read", "Not trusted" or "Not placed" lines. No finding evidence is needed.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, Node.js and git versions
+      placeholder: e.g. ubuntu-24.04, Node 22.18, git 2.47
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true

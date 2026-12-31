@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Output of trial runs on this repository, which keeps no ledger. Commit yours (README, Committing the ledger).
+.conductor-assess/
+.baseline-guard/
+.scratch/
+.local/

@@ -1,0 +1,304 @@
+name: Release
+
+# IMPORTANT, read before the first tag is ever pushed:
+#
+# npm only exposes the trusted-publisher setting on a package that already
+# exists on the registry, so the very first publish of a new name cannot go
+# through OIDC. That first publish has to happen by hand, from a
+# maintainer's machine. Only once @vaultcompass/conductor-assess exists on
+# the registry can the trusted publisher be configured for it, and only
+# after that can this workflow's OIDC publish step succeed. Every tag pushed
+# after that bootstrap runs unchanged; the skip-if-already-published step
+# below is what keeps the bootstrap tag's own run green rather than failing
+# on a duplicate-version publish.
+#
+# CONTRIBUTING.md's Releasing section spells that bootstrap out step by
+# step. This comment is the why; that section is the how.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Serializes every release attempt, so a manual re-run overlapping a
+# tag-triggered run cannot both pass the already-published check and race
+# each other into a rejected duplicate-version publish. Never cancel a run
+# mid-publish; queue the next one instead.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Install, build, test and pack live here, and this job has no id-token.
+  # GitHub permissions are per job, so a dependency install script in the
+  # same job as the publish token could request that token. The publish job
+  # below is the only one that can publish, and it publishes the tarball
+  # this job packed without installing this repository's dependencies. The
+  # split keeps install scripts away from the token; it does not by itself
+  # guarantee the integrity of the built output.
+  prepare:
+    outputs:
+      package_version: ${{ steps.check.outputs.package_version }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22.23.4
+        check-latest: true
+        cache: 'pnpm'
+
+    # Everything above this step can fail and be re-run harmlessly, and the
+    # publish below cannot be taken back. So a tag that does not name the
+    # package version, a package marked private, a version with no
+    # CHANGELOG entry, or a tag on a commit that never reached main stops
+    # here, before install, build or publish.
+    - name: Check the tag, the version and the commit
+      id: check
+      run: |
+        set -euo pipefail
+        VERSION="$(node -p "require('./package.json').version")"
+        NAME="$(node -p "require('./package.json').name")"
+        if [[ "${NAME}" != "@vaultcompass/conductor-assess" ]]; then
+          echo "::error::package.json names ${NAME}, not @vaultcompass/conductor-assess."
+          exit 1
+        fi
+        if [[ "${GITHUB_REF_NAME}" != "v${VERSION}" ]]; then
+          echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${VERSION} (expected v${VERSION})."
+          exit 1
+        fi
+        if [[ "$(node -p "String(require('./package.json').private === true)")" == "true" ]]; then
+          echo "::error::package.json says \"private\": true, so npm would refuse the publish. Remove the field in a pull request first."
+          exit 1
+        fi
+        if ! grep -qE "^## \[?${VERSION//./\\.}\]?( |$)" CHANGELOG.md; then
+          echo "::error::CHANGELOG.md has no section for ${VERSION}."
+          exit 1
+        fi
+
+        # A tag-triggered checkout is shallow and has no origin/main, so
+        # fetch it by name before asking whether the tag is on it. A tag can
+        # be pushed at any commit, on main or not; without this check such a
+        # tag would walk straight into a trusted publish.
+        if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+          git fetch --unshallow origin
+        fi
+        git fetch origin main:refs/remotes/origin/main
+        if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+          echo "::error::Tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which is not an ancestor of origin/main. Refusing to publish."
+          exit 1
+        fi
+
+        echo "package_version=${VERSION}" >> "${GITHUB_OUTPUT}"
+        echo "Version check passed: ${NAME}@${VERSION}, tag ${GITHUB_REF_NAME}, on main."
+
+    - name: Install dependencies
+      run: pnpm install --frozen-lockfile
+
+    - name: Build
+      run: pnpm build
+
+    - name: Typecheck
+      run: pnpm typecheck
+
+    - name: Lint (public repository hygiene guard)
+      run: pnpm lint
+
+    - name: Run tests
+      run: pnpm test
+
+    # Pack here, while this job still has the built tree and no publish
+    # token. prepack builds again, so the tarball holds a fresh dist/.
+    - name: Pack the publishable tarball
+      run: |
+        mkdir -p pack-out
+        pnpm pack --pack-destination pack-out
+
+    # pack-out must hold exactly one tarball, with the root package.json's
+    # name and version, and no file outside dist/ but README.md, LICENSE and
+    # package.json.
+    - name: Check the packed tarball matches the package
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        tarballs=(pack-out/*.tgz)
+        shopt -u nullglob
+        if [[ "${#tarballs[@]}" -ne 1 ]]; then
+          echo "::error::pack-out holds ${#tarballs[@]} tarballs, expected exactly one."
+          exit 1
+        fi
+        want="$(node -p "const p = require('./package.json'); p.name + '@' + p.version")"
+        got="$(tar -xzOf "${tarballs[0]}" package/package.json | node -p "const p = JSON.parse(require('fs').readFileSync(0, 'utf8')); p.name + '@' + p.version")"
+        if [[ "${got}" != "${want}" ]]; then
+          echo "::error::pack-out holds ${got}, expected ${want} from package.json."
+          exit 1
+        fi
+        extra="$(tar -tzf "${tarballs[0]}" | grep -vE '^package/(dist/[^/]+\.js|README\.md|LICENSE|package\.json)$' || true)"
+        if [[ -n "${extra}" ]]; then
+          echo "::error::The tarball holds files outside the published surface:"
+          echo "${extra}"
+          exit 1
+        fi
+        echo "pack-out: ${got}"
+
+    - name: Upload the packed tarball
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: npm-pack
+        path: pack-out/*.tgz
+        if-no-files-found: error
+        retention-days: 1
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    # Approval gate for the publish. This job is the only one with
+    # id-token: write, it runs no third-party action (only GitHub's own),
+    # and it runs in the npm-publish environment, whose
+    # required reviewers must approve before it starts. That holds only if the
+    # npm side insists on it too: the trusted publisher for
+    # @vaultcompass/conductor-assess must name this workflow file AND the
+    # environment npm-publish. Bound to the workflow file alone, npm would
+    # accept an OIDC token from any job in this file, with or without the
+    # environment, and the approval would be bypassable by a change to this
+    # file. CONTRIBUTING.md, Releasing, lists the full setup (the trusted
+    # publisher with the environment, required reviewers, a tag ruleset).
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22.23.4
+        check-latest: true
+        registry-url: 'https://registry.npmjs.org'
+
+    # npm trusted publishing (OIDC): no NPM_TOKEN, auth through id-token:
+    # write plus a trusted publisher configured on the package. Needs npm CLI
+    # 11.5.1 or later. This installs npm itself, not this repository's
+    # dependencies. Exact version, so a new npm 11.x never runs with the
+    # OIDC token unreviewed. Bump it deliberately.
+    - name: Upgrade npm for OIDC trusted publishing
+      run: npm install -g npm@11.21.1
+
+    - name: Download the packed tarball
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: npm-pack
+        path: pack-out
+
+    # Skips a publish whose exact version is already on the registry, so the
+    # bootstrap tag's run stays green after the first version was published
+    # by hand (see the note at the top of this file). The skip is per exact
+    # version, so it never hides a real publish failure of a new version.
+    #
+    # No --provenance flag: trusted publishing attaches the provenance
+    # attestation on its own. The tarball path must start with ./ or npm
+    # reads dir/file.tgz as a GitHub owner/repo shorthand.
+    - name: Publish to npm
+      run: |
+        set -euo pipefail
+        name="$(node -p "require('./package.json').name")"
+        version="$(node -p "require('./package.json').version")"
+        published="$(npm view "$name@$version" version 2>/dev/null || true)"
+        if [ "$published" = "$version" ]; then
+          echo "SKIP: $name@$version is already on the registry"
+        else
+          echo "PUBLISH: $name@$version"
+          tarball="$(find pack-out -name '*.tgz' -print)"
+          test -n "$tarball"
+          npm publish "./$tarball" --access public
+        fi
+
+  # A job of its own, because this is a third-party action: it can write
+  # releases and tags here, and it never runs where a publish token can be
+  # requested. It needs no checkout; the tag comes from the event.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      with:
+        generate_release_notes: true
+        body: |
+          Published @vaultcompass/conductor-assess to npm. See CHANGELOG.md for what changed.
+
+  smoke-published:
+    name: Smoke test published CLI
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    # Installs the published tarball from the public registry and runs it.
+    # It needs nothing from this repository, so it gets no permissions.
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.x
+          check-latest: true
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install the published CLI and run it
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ needs.prepare.outputs.package_version }}
+        run: |
+          set -euo pipefail
+          VERSION="${PACKAGE_VERSION}"
+          if [ -z "${VERSION}" ]; then
+            echo "::error::The prepare job gave no package_version to smoke test."
+            exit 1
+          fi
+          # The registry can take many minutes to serve a new version and its
+          # tarball, so wait for both before installing, with a named timeout.
+          ATTEMPTS=80
+          DELAY=15
+          FOUND=0
+          for i in $(seq 1 "${ATTEMPTS}"); do
+            if [[ "$(npm view "@vaultcompass/conductor-assess@${VERSION}" version 2>/dev/null)" == "${VERSION}" ]]; then
+              TARBALL="$(npm view "@vaultcompass/conductor-assess@${VERSION}" dist.tarball 2>/dev/null || true)"
+              if [[ -n "${TARBALL}" ]] && curl -sfI -o /dev/null "${TARBALL}"; then
+                FOUND=1
+                break
+              fi
+            fi
+            if [[ "${i}" -lt "${ATTEMPTS}" ]]; then
+              echo "Waiting for the npm registry (attempt ${i}/${ATTEMPTS})..."
+              sleep "${DELAY}"
+            fi
+          done
+          if [[ "${FOUND}" -ne 1 ]]; then
+            echo "::error::Timed out waiting for @vaultcompass/conductor-assess@${VERSION} on the npm registry."
+            exit 1
+          fi
+
+          TMP=$(mktemp -d)
+          cd "${TMP}"
+          npm init -y >/dev/null 2>&1
+          npm install "@vaultcompass/conductor-assess@${VERSION}"
+          test "$(./node_modules/.bin/conductor-assess --version)" = "${VERSION}"
+          ./node_modules/.bin/conductor-assess --help
+          echo "Release smoke passed."
