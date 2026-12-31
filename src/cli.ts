@@ -292,9 +292,12 @@ function moveReader(
     // then the same order as for renames. The newest base advances on every
     // sighting, and git cannot report a copy whose destination already exists
     // in its base, so a copy committed while the original was still seen would
-    // vanish from it.
+    // vanish from it. A finding dated from another (datedFrom) has a firstSeen
+    // that can be older than its file, so any head up to its last sighting
+    // counts: stopping at firstSeen would leave only the newest base.
+    const until = f.datedFrom ? f.lastSeen : f.firstSeen;
     const early = [...fallbacks]
-      .filter((b) => !b.ledger && b.date <= f.firstSeen)
+      .filter((b) => !b.ledger && b.date <= until)
       .reverse()
       .map((b) => b.commit);
     const copies = firstUsable([...early, ...candidates], f.file);
@@ -448,6 +451,7 @@ function statusJson(b: Baseline, exit: number) {
       status: f.status,
       ...(f.unverified ? { unverified: true } : {}),
       ...(f.suppressed ? { suppressed: true } : {}),
+      ...(f.datedFrom ? { datedFrom: f.datedFrom } : {}),
     })),
   };
 }

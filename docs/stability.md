@@ -84,7 +84,11 @@ Each finding: `id`, `rule`, `title`, `severity`, `asvs`, `soc2`, `fix`,
 `status` (`open`, `overdue` or `fixed`), `lastSeen`, `controlsFirst`,
 `controlsAt`, and when they apply `advisories`, `fixedOn`, `seenHead`,
 `inputs`, `online`, `movedFrom`, `suppressed` (`since`, `by`), `unverified`,
-`unverifiedReason` and `new`.
+`unverifiedReason`, `new` and `datedFrom`.
+
+`datedFrom` is the `id` of the finding this one took its `firstSeen` from: it
+is a copy that appeared while that finding was in the ledger and not fixed. A
+ledger without the key reads as before.
 
 `online` is `true` on a dep-guard finding last reported while dep-guard's
 online lookups were on. A ledger without the key reads as before: the finding
@@ -108,8 +112,8 @@ major release, and the release notes say how to move a ledger forward.
 Keys: `tool`, `version`, `schema`, `date`, `exit`, `conductor`, `counts`
 (the history entry of this check, keys as above), `gaps` (as in the
 ledger) and `findings`, each with `id`, `rule`, `severity`, `file`,
-`line`, `due`, `status`, and `unverified: true` or `suppressed: true` when
-they apply. Notices and errors go to stderr, never into the JSON.
+`line`, `due`, `status`, and `unverified: true`, `suppressed: true` or
+`datedFrom` (as in the ledger) when they apply. Notices and errors go to stderr, never into the JSON.
 
 ### Inputs and rules
 
@@ -117,7 +121,8 @@ they apply. Notices and errors go to stderr, never into the JSON.
   a later conductor adds is a coverage gap (exit 2) until a release of this
   tool classifies it.
 - Due dates from first sighting: critical 7 days, high 30, medium 90, low
-  180.
+  180. A copy of a finding that is not fixed counts from that finding's first
+  sighting.
 - Mapping: OWASP ASVS 4.0.3 (V2.10.4 for secrets, V14.2.1 for known
   vulnerabilities, V14.2.4 for dependency source or integrity) and the
   related SOC 2 criteria (CC6.1 for secrets, CC7.1 for dependencies). SOC 2

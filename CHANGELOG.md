@@ -29,6 +29,11 @@ Findings come only from dep-guard, vault-guard, gitleaks and osv-scanner, run
 by conductor 0.14.0 or later. A due date counts from the day a finding was
 first seen: critical 7 days, high 30, medium 90, low 180.
 
+A copy of a finding that is in the ledger and not fixed, such as a secret
+copied to a second file, is a finding of its own with the first-seen date of
+the first, so copying it and then deleting the original does not move the due
+date. The ledger records where the date came from as `datedFrom`.
+
 ### Exit codes
 
 - 0: nothing is overdue and everything was checked.
@@ -75,9 +80,8 @@ first seen: critical 7 days, high 30, medium 90, low 180.
 - A finding that disappears after its gate's own ignore or tuning files
   changed is suppressed, not fixed, and keeps its due date. There is no manual
   close.
-- A secret copied to a second file while a check still sees the first is a
-  second finding, dated from that check. Removing the first copy closes the
-  first finding, and the copy keeps its later due date.
+- A secret that is removed, checked as fixed, and later added again in another
+  file is a new finding, dated from the check that sees it there.
 - When a repository has any vault-guard control file (its settings, local
   settings or baseline), a copy git records of a flagged file keeps the
   finding unverified.

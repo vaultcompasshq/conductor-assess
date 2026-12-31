@@ -182,8 +182,9 @@ export function renderAssessment(b: Baseline, handoff: string): string {
     for (const f of items) {
       const advisories = f.advisories?.length ? ` (${f.advisories.map(markdownText).join(', ')})` : '';
       const moved = f.movedFrom?.length ? ` Moved from ${f.movedFrom.map((p) => `\`${markdownCode(p)}\``).join(', ')}.` : '';
+      const dated = f.datedFrom ? ` Same as ${f.datedFrom}, first seen ${f.firstSeen}, so its due date counts from that day.` : '';
       const why = f.unverified && f.unverifiedReason ? ` Unverified: ${markdownText(f.unverifiedReason)}.` : '';
-      out.push(`- **${f.id}** \`${markdownCode(f.evidence)}\`${advisories}.${moved}${why} Fix: ${f.fix}`);
+      out.push(`- **${f.id}** \`${markdownCode(f.evidence)}\`${advisories}.${moved}${dated}${why} Fix: ${f.fix}`);
     }
   }
 

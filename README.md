@@ -86,8 +86,9 @@ Two things to know:
   copy of a file as well as the one on disk, so an edit that is not staged
   leaves the finding open.
 - If a check runs while a secret is in two files, the second copy is a
-  finding of its own, dated from that check. Removing the first copy then
-  closes the first finding, and the copy stays open with its later due date.
+  finding of its own, with the first-seen date of the first. Removing the
+  first copy then closes the first finding, and the copy stays open with a due
+  date counted from that same day. It can be overdue on the day it appears.
 
 The table is from runs with conductor 1.4.0, vault-guard 1.15.5 and gitleaks
 8.30.1, using `--date` to set the day. The tests cover the same changes with
@@ -303,8 +304,21 @@ moving it to another file between two checks. A finding found again in another
 file keeps its id, first-seen and due dates. So does one whose only remaining
 copy is under a test, docs, fixture or vendored path, if that copy appeared
 after the finding was first seen; a fixture that was already there when the
-baseline was taken does not hold a finding open. A copy a check has already
-listed as a finding of its own keeps its own dates.
+baseline was taken does not hold a finding open.
+
+A copy that appears while the first finding is still in the ledger and not
+fixed (open, overdue, unverified or suppressed) is a finding of its own. It
+takes the earliest first-seen date among the findings it is the same as, and
+its due date is that day plus the days of its own severity. It keeps those
+dates when the first finding is fixed, and a copy of the copy takes them too.
+`ASSESSMENT.md` names the finding the date came from, and the ledger records
+it as `datedFrom`. What counts as the same, always for one gate and one rule:
+
+- vault-guard: the secret's type and masked value.
+- osv-scanner: the package, at any version, in any lockfile.
+- dep-guard: the package, in any manifest.
+- gitleaks: the file and line, in any commit. The same secret in another file
+  is a gitleaks finding with a date of its own.
 
 A finding that is not reported but cannot be confirmed gone is never fixed. It
 is unverified or suppressed.
@@ -419,7 +433,7 @@ the finding still reads as fixed:
   that no recorded commit from before the copy survives.
 - A secret that a check has already listed in two files, once one copy is
   removed. That copy's finding is closed, and the secret stays listed under
-  the other finding, with that one's dates.
+  the other finding, which keeps the first-seen date of the earlier one.
 - A lockfile edited in place to drop a package.
 - A finding from vault-guard, osv-scanner or dep-guard whose gate was since
   upgraded or downgraded to a build that no longer reports a rule, with its
@@ -448,11 +462,18 @@ A supplied `--report` from a `--staged` run is recognised by dep-guard's mode
 or by an empty index. With dep-guard not in the report and something staged,
 nothing in it says so.
 
+A fixed finding gives its date to no other. A secret that is removed, checked
+as fixed, and later added again in another file is a new finding, dated from
+the check that sees it there.
+
 One mismatch goes the other way. vault-guard identifies a secret by its type,
 the first four characters and the length, so two different keys with the same
 three in different files can be paired: the older finding's id and dates move
-to the newer key. That keeps a finding open, never closes one, but it can make
-a new key read as older than it is.
+to the newer key. In the same way, a different key added while the older
+finding is not fixed takes the older one's first-seen date, and so does a
+different secret gitleaks finds at the same file and line in another commit.
+That keeps a finding open, never closes one, and only ever makes a due date
+earlier, but it can make a new key read as older than it is.
 
 ### Coverage gaps
 

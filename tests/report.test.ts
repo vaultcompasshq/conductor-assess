@@ -113,6 +113,14 @@ describe('assessment', () => {
     assert.ok(lines.some((l) => l.startsWith('osv-scanner: package-lock.json is no longer read. Restore the file')));
     assert.ok(lines.some((l) => /1 finding\(s\) are suppressed by a change to a gate's own ignore or tuning files, not fixed/.test(l)));
   });
+  it('says which finding a copy took its first-seen date from, beside the other markers', () => {
+    const md = render(ledger([
+      finding({}),
+      finding({ id: 'bbbbbbbbbbbb', file: 'src/copy.py', new: true, datedFrom: 'aaaaaaaaaaaa', movedFrom: ['src/old.py'] }),
+    ]));
+    assert.match(md, /^- \*\*bbbbbbbbbbbb\*\* `key=\[redacted\]`\. Moved from `src\/old\.py`\. Same as aaaaaaaaaaaa, first seen 2026-01-01, so its due date counts from that day\. Fix: /m);
+    assert.equal(md.match(/Same as/g)!.length, 1);
+  });
   it('says what a gap about the whole run, intent-guard, or an empty vault-guard run means and what to do', () => {
     const b = ledger([finding({})], [
       { scanner: 'conductor', reason: 'run did not complete' },

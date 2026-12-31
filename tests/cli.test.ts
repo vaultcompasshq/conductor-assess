@@ -599,6 +599,48 @@ describe('conductor-assess CLI', () => {
     assert.equal(b.history.length, 2);
   });
 
+  it('a secret copied while a check still sees the first, which is then deleted, keeps the first due date', () => {
+    const root = repo();
+    const at = (...uris: string[]) =>
+      variant(root, (log) => {
+        const vault = runOf(log, 'vault-guard');
+        vault.results = uris.map((uri) => {
+          const c = structuredClone(vault.results[0]);
+          c.locations[0].physicalLocation.artifactLocation.uri = uri;
+          return c;
+        });
+      });
+    const vaultAt = (file: string) => ledger(root).findings.find((f: any) => f.source === 'vault-guard' && f.file === file);
+    const line = (id: string) => read(root, '.conductor-assess/ASSESSMENT.md').split('\n').find((l) => l.startsWith(`- **${id}**`))!;
+    assert.equal(cli(root, ['assess', '--date', '2026-01-01']).status, 0);
+    commit(root);
+    const first = vaultAt('config.py');
+    assert.equal(first.due, '2026-01-08');
+
+    writeFileSync(join(root, 'settings.py'), 'x = 1\n');
+    commit(root, 'copy');
+    const copied = cli(root, ['status', '--date', '2026-01-06'], { report: at('config.py', 'settings.py') });
+    assert.equal(copied.status, 0, copied.stdout + copied.stderr);
+    const copy = vaultAt('settings.py');
+    assert.deepEqual([copy.firstSeen, copy.due, copy.status, copy.datedFrom], ['2026-01-01', '2026-01-08', 'open', first.id]);
+    const said = `Same as ${first.id}, first seen 2026-01-01, so its due date counts from that day.`;
+    assert.ok(line(copy.id).includes(said), line(copy.id));
+    assert.ok(!line(first.id).includes('Same as'));
+    commit(root);
+
+    writeFileSync(join(root, 'config.py'), 'y = 2\n');
+    commit(root, 'delete the first');
+    const later = cli(root, ['status', '--date', '2026-01-09', '--format', 'json'], { report: at('settings.py') });
+    assert.equal(later.status, 1, later.stdout + later.stderr);
+    assert.equal(vaultAt('config.py').status, 'fixed');
+    const j = JSON.parse(later.stdout);
+    assert.equal(j.counts.overdue, 1);
+    const listed = j.findings.find((f: any) => f.id === copy.id);
+    assert.deepEqual([listed.due, listed.status, listed.datedFrom], ['2026-01-08', 'overdue', first.id]);
+    assert.ok(!('datedFrom' in j.findings.find((f: any) => f.id === first.id)));
+    assert.ok(line(copy.id).includes(said), line(copy.id));
+  });
+
   it('status without a ledger exits 2', () => {
     const root = repo();
     const r = cli(root, ['status', '--date', '2026-01-02']);
@@ -1375,6 +1417,37 @@ describe('missing is not fixed: moves and history', () => {
     assert.equal(later.status, 2);
     assert.equal(later.j.counts.fixed, 0);
     assert.ok(later.j.gaps.some((g: any) => g.reason === 'src/config.js moved to vendor/config.js, which vault-guard did not report'));
+  });
+
+  // The finding in src/keys.js has the date of the one in src/config.js, which
+  // is before any check that held src/keys.js. The base for its copies must
+  // still be the first check that did, not the last.
+  it('a finding dated from another keeps its own vendor/ copy in view once it is stripped', () => {
+    const root = assessed();
+    const text = read(root, 'src/config.js');
+    const commitAll = (message: string) => {
+      git(root, 'add', '-f', 'src', ...(existsSync(join(root, 'vendor')) ? ['vendor'] : []));
+      git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', message);
+    };
+    writeFileSync(join(root, 'src/keys.js'), text);
+    commitAll('second copy');
+    const both = vaultAt(root, 'src/config.js', 'src/keys.js');
+    const copied = status(root, '2026-09-02', both);
+    const second = vgOf(copied.j).filter((f: any) => f.file === 'src/keys.js');
+    assert.equal(second.length, 3);
+    for (const f of second) assert.ok(f.datedFrom);
+    commitLedger(root);
+    mkdirSync(join(root, 'vendor'));
+    writeFileSync(join(root, 'vendor/keys.js'), text);
+    commitAll('vendor copy');
+    assert.equal(status(root, '2026-09-03', both).j.counts.fixed, 0);
+    commitLedger(root);
+    writeFileSync(join(root, 'src/keys.js'), text.split('\n').map((l, i) => (i < 3 ? `export const key${i} = process.env.KEY_${i};` : l)).join('\n'));
+    commitAll('strip');
+    const { status: code, j } = status(root, '2026-09-04', vaultAt(root, 'src/config.js'));
+    assert.equal(code, 2, JSON.stringify(j?.counts));
+    assert.equal(j.counts.fixed, 0);
+    assert.ok(j.gaps.some((g: any) => g.reason === 'src/keys.js moved to vendor/keys.js, which vault-guard did not report'), JSON.stringify(j.gaps));
   });
 
   it('with a second check on the baseline day after the copy, copies still come from the earliest base', () => {
