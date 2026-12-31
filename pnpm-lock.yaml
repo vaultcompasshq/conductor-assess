@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@types/node':
-        specifier: 22.20.1
-        version: 22.20.1
+        specifier: 22.20.8
+        version: 22.20.8
       '@vaultcompass/vault-guard':
         specifier: 1.17.0
         version: 1.17.0
@@ -20,8 +20,8 @@ importers:
 
 packages:
 
-  '@types/node@22.20.1':
-    resolution: {integrity: sha512-EANqOCF9QFyra+4pfxUcX9STKJpCLjMbObVzljIJomAWSnuSIEAvyzEU53GaajbXJEgdh0iEcPL+DGvpUd4k1Q==}
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
   '@vaultcompass/vault-guard-core@1.17.0':
     resolution: {integrity: sha512-2JXp6AF3mkdyEJ1ZtCbitf6Kj0d4xA7c9E5oGPd0SGn6BCdTYKcslC0+p2d9bovb6kaRCv0AqtaqAKGpfwnL1w==}
@@ -85,7 +85,7 @@ packages:
 
 snapshots:
 
-  '@types/node@22.20.1':
+  '@types/node@22.20.8':
     dependencies:
       undici-types: 6.21.0
 
