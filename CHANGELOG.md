@@ -29,6 +29,15 @@ Findings come only from dep-guard, vault-guard, gitleaks and osv-scanner, run
 by conductor 0.14.0 or later. A due date counts from the day a finding was
 first seen: critical 7 days, high 30, medium 90, low 180.
 
+A copy of a finding that is in the ledger and not fixed, such as a secret
+copied to a second file, is a finding of its own. When a check first lists a
+copy, it is due no later than any such finding it matches: it takes the
+first-seen date of one of them, and that one's severity when that is the
+stricter. So copying a finding and then deleting the original does not put off
+the due date the original had when the copy was listed. The ledger records
+which finding the date came from as `datedFrom`, and a severity raised this
+way as `raisedFrom`.
+
 ### Exit codes
 
 - 0: nothing is overdue and everything was checked.
@@ -75,9 +84,8 @@ first seen: critical 7 days, high 30, medium 90, low 180.
 - A finding that disappears after its gate's own ignore or tuning files
   changed is suppressed, not fixed, and keeps its due date. There is no manual
   close.
-- A secret copied to a second file while a check still sees the first is a
-  second finding, dated from that check. Removing the first copy closes the
-  first finding, and the copy keeps its later due date.
+- A secret that is removed, checked as fixed, and later added again in another
+  file is a new finding, dated from the check that sees it there.
 - When a repository has any vault-guard control file (its settings, local
   settings or baseline), a copy git records of a flagged file keeps the
   finding unverified.
@@ -87,6 +95,13 @@ first seen: critical 7 days, high 30, medium 90, low 180.
   an inline vault-guard ignore directive, a gate option turned off in
   `.guardrails.yaml` or a gate version that no longer reports a rule. The
   README lists them.
+- When a finding was moved into a path that held a different file at an earlier
+  recorded check, a copy of its file under a path vault-guard never scans is
+  missed once a check has seen the finding with the copy there: removing the
+  secret from the first file then reads as fixed.
+- In the same situation, a copy of that different file under a path vault-guard
+  never scans keeps the finding unverified after a real fix, until that copy is
+  removed or changed enough that git no longer sees it as one.
 - A forged ledger that was committed, or one kept outside the repository with
   `--out`, is not detected.
 

@@ -73,6 +73,13 @@ export interface Finding {
   unverifiedReason?: string;
   // True when the finding first appeared after the baseline was taken.
   new?: boolean;
+  // The id of the finding this one took its firstSeen from: it appeared while
+  // that finding, the same by crossKey, was in the ledger and not fixed. Only
+  // the report and the JSON read it; no check depends on it.
+  datedFrom?: string;
+  // With datedFrom: the severity the gate gave this finding when it appeared,
+  // when that was laxer than the one it took from the other finding.
+  raisedFrom?: Severity;
 }
 
 // `kind` tells a gate that did not run (or whose output conductor distrusts)
@@ -173,6 +180,7 @@ export type AssessContext = Pick<CheckContext, 'date' | 'conductor' | 'coverage'
 const unreported = (f: RawFinding) => f.skippedPath || f.ignoredPath;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const FINDING_ID = /^[0-9a-f]{12}$/;
 const HEX_COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 export function addDays(date: string, days: number): string {
@@ -245,11 +253,13 @@ export function commitOf(identity: string): string {
   return identity.slice(0, Math.max(identity.indexOf(':'), 0));
 }
 
+const stricter = (a: Severity, b: Severity): Severity => (SEVERITIES.indexOf(a) < SEVERITIES.indexOf(b) ? a : b);
+
 // A re-check can only tighten a finding: take conductor's severity when it is
 // stricter than the ledger's, and restart nothing but the due date, which is
 // firstSeen plus the stricter severity's days. It is never loosened.
 function tightened(f: Finding, current: Severity, date: string): Pick<Finding, 'severity' | 'due' | 'status'> {
-  const severity = SEVERITIES.indexOf(current) < SEVERITIES.indexOf(f.severity) ? current : f.severity;
+  const severity = stricter(current, f.severity);
   const due = severity === f.severity ? f.due : addDays(f.firstSeen, DUE_DAYS[severity]);
   return { severity, due, status: dueStatus(due, date) };
 }
@@ -321,8 +331,13 @@ function inputGone(source: Source, input: string, ctx: CheckContext): boolean | 
   return manifests.some((m) => ctx.tracked.has(posix.join(dir, m)));
 }
 
-function toFinding(f: Identified, ctx: AssessContext): Finding {
+// `firstSeen` is the check date unless the finding is a copy of one already in
+// the ledger, whose severity in `f` is then the one datedBy chose. The due
+// date is always firstSeen plus the days of the finding's severity, as in
+// tightened and validateBaseline.
+function toFinding(f: Identified, ctx: AssessContext, firstSeen = ctx.date): Finding {
   const info = ruleInfoFor(f);
+  const due = addDays(firstSeen, DUE_DAYS[info.severity]);
   const inputs = inputsFor(f.source, f.file, ctx.tracked);
   const digest = ctx.controls[f.source].digest;
   return {
@@ -339,9 +354,9 @@ function toFinding(f: Identified, ctx: AssessContext): Finding {
     identity: f.identity,
     evidence: f.evidence,
     ...(f.advisories ? { advisories: f.advisories } : {}),
-    firstSeen: ctx.date,
-    due: addDays(ctx.date, DUE_DAYS[info.severity]),
-    status: 'open',
+    firstSeen,
+    due,
+    status: dueStatus(due, ctx.date),
     lastSeen: ctx.date,
     ...(ctx.head ? { seenHead: ctx.head } : {}),
     controlsFirst: digest,
@@ -523,6 +538,39 @@ function sighted(f: Finding, r: Identified, ctx: CheckContext): Finding {
     ...(inputs ? { inputs } : {}),
     ...(online ? { online } : {}),
   };
+}
+
+const datingKey = (source: Source, rule: string, identity: string) => `${source}|${crossKey(source, rule, identity)}`;
+
+interface DatingSource {
+  id: string;
+  firstSeen: string;
+  severity: Severity;
+}
+
+// The findings a new one can take its date from, by datingKey: those in the
+// ledger before this check and not fixed then. `after` is the same list as
+// this check leaves it, in the same order, and gives only the severity: a
+// check that tightens an original tightens its copy too.
+function datingSources(before: Finding[], after: Finding[], date: string): Map<string, DatingSource[]> {
+  const out = new Map<string, DatingSource[]>();
+  before.forEach((f, i) => {
+    if (f.status === 'fixed' || f.firstSeen > date) return;
+    const key = datingKey(f.source, f.rule, f.identity);
+    out.set(key, [...(out.get(key) ?? []), { id: f.id, firstSeen: f.firstSeen, severity: after[i]!.severity }]);
+  });
+  return out;
+}
+
+// What a copy takes from the findings it matches, so that it is never due
+// later than any of them: with each, the stricter of the two severities, and
+// the first-seen date plus that severity's days. The one due first is taken,
+// then the one first seen earliest, then the lowest id. Without this, copying
+// a secret while the original is still reported and then deleting the original
+// would move the due date with nothing fixed.
+function datedBy(matches: DatingSource[], own: Severity): DatingSource | undefined {
+  const rank = (s: DatingSource) => `${addDays(s.firstSeen, DUE_DAYS[s.severity])}|${s.firstSeen}|${s.id}`;
+  return matches.map((s) => ({ ...s, severity: stricter(own, s.severity) })).sort((a, b) => (rank(a) < rank(b) ? -1 : 1))[0];
 }
 
 // Fixed means the problem went away, not that the gate stopped looking. A
@@ -733,8 +781,23 @@ export function reconcile(baseline: Baseline, raw: RawFinding[], ctx: CheckConte
   }
 
   const findings = out as Finding[];
-  // A current result nothing paired is a new finding.
-  for (const r of reported) if (!claimed.has(r.id)) findings.push({ ...toFinding(r, ctx), new: true });
+  // A current result nothing paired is a new finding, dated from this check
+  // unless it is a copy of one the ledger already held.
+  const sources = datingSources(baseline.findings, findings, ctx.date);
+  for (const r of reported) {
+    if (claimed.has(r.id)) continue;
+    const from = datedBy(sources.get(datingKey(r.source, r.ruleId, r.identity)) ?? [], r.severity);
+    if (!from) {
+      findings.push({ ...toFinding(r, ctx), new: true });
+      continue;
+    }
+    findings.push({
+      ...toFinding({ ...r, severity: from.severity }, ctx, from.firstSeen),
+      new: true,
+      datedFrom: from.id,
+      ...(from.severity !== r.severity ? { raisedFrom: r.severity } : {}),
+    });
+  }
 
   const gaps = [...ctx.coverage.gaps];
   for (const g of extraGaps) if (!gaps.some((x) => x.scanner === g.scanner && x.reason === g.reason)) gaps.push(g);
@@ -830,7 +893,7 @@ export function validateBaseline(data: unknown): Baseline {
   const seen = b!.unreportedSeen as unknown;
   if (!seen || typeof seen !== 'object' || Array.isArray(seen)) fail('unreportedSeen missing or malformed');
   const unreportedDates = Object.entries(seen as Record<string, unknown>);
-  if (!unreportedDates.every(([id, d]) => /^[0-9a-f]{12}$/.test(id) && typeof d === 'string' && DATE.test(d))) fail('unreportedSeen missing or malformed');
+  if (!unreportedDates.every(([id, d]) => FINDING_ID.test(id) && typeof d === 'string' && DATE.test(d))) fail('unreportedSeen missing or malformed');
 
   if (b!.replaced !== undefined && !(Array.isArray(b!.replaced) && b!.replaced.every(isReplacement))) fail('replaced is malformed');
 
@@ -865,6 +928,13 @@ export function validateBaseline(data: unknown): Baseline {
     if (!Number.isInteger(f.line) || f.line < 0) fail(`finding ${f.id} has a bad line`);
     if (f.advisories !== undefined && !strings(f.advisories)) fail(`finding ${f.id} has malformed advisories`);
     if (f.new !== undefined && typeof f.new !== 'boolean') fail(`finding ${f.id} has a malformed new flag`);
+    if (f.datedFrom !== undefined && !(typeof f.datedFrom === 'string' && FINDING_ID.test(f.datedFrom))) fail(`finding ${f.id} has a malformed datedFrom`);
+    if (f.raisedFrom !== undefined) {
+      if (!SEVERITIES.includes(f.raisedFrom)) fail(`finding ${f.id} has a malformed raisedFrom`);
+      if (f.datedFrom === undefined) fail(`finding ${f.id} has a raisedFrom but no datedFrom`);
+      // SEVERITIES is strictest first, and a listed finding is only tightened.
+      if (SEVERITIES.indexOf(f.raisedFrom) <= SEVERITIES.indexOf(f.severity)) fail(`finding ${f.id} has a raisedFrom that is not laxer than its severity`);
+    }
     if (f.unverified !== undefined && typeof f.unverified !== 'boolean') fail(`finding ${f.id} has a malformed unverified flag`);
     if (f.unverifiedReason !== undefined && typeof f.unverifiedReason !== 'string') fail(`finding ${f.id} has a malformed unverified reason`);
     if (f.unverified && f.status === 'fixed') fail(`finding ${f.id} is fixed but marked unverified`);

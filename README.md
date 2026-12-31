@@ -85,9 +85,10 @@ Two things to know:
 - Stage or commit a fix before you run `status`. vault-guard reads the staged
   copy of a file as well as the one on disk, so an edit that is not staged
   leaves the finding open.
-- If a check runs while a secret is in two files, the second copy is a
-  finding of its own, dated from that check. Removing the first copy then
-  closes the first finding, and the copy stays open with its later due date.
+- If a secret is copied to a second file while its finding is not fixed, and a
+  check sees both, the copy is a finding of its own, due no later than the
+  first. Removing the first copy then closes the first finding, and the second
+  stays open with its due date. It can be overdue on the day it appears.
 
 The table is from runs with conductor 1.4.0, vault-guard 1.15.5 and gitleaks
 8.30.1, using `--date` to set the day. The tests cover the same changes with
@@ -303,8 +304,27 @@ moving it to another file between two checks. A finding found again in another
 file keeps its id, first-seen and due dates. So does one whose only remaining
 copy is under a test, docs, fixture or vendored path, if that copy appeared
 after the finding was first seen; a fixture that was already there when the
-baseline was taken does not hold a finding open. A copy a check has already
-listed as a finding of its own keeps its own dates.
+baseline was taken does not hold a finding open.
+
+A copy that appears while the first finding is still in the ledger and not
+fixed (open, overdue, unverified or suppressed) is a finding of its own. When a
+check first lists it, it is due no later than any such finding it matches. It
+takes the first-seen date of one of them, and the stricter of that finding's
+severity and its own; its due date is that day plus the days of that severity.
+When it matches more than one, it takes the one that makes it due first. It
+keeps its date when the other finding is fixed, and a copy of the copy is dated
+the same way. After that each finding is checked on its own: when a gate later
+reports one of them at a stricter severity, only that one is due sooner.
+`ASSESSMENT.md` names the finding the date came from and what matched; the
+ledger records the finding as `datedFrom`, and the copy's own severity as
+`raisedFrom` when it was raised.
+What counts as a match, always for one gate and one rule:
+
+- vault-guard: the secret's type and masked value, not the secret itself.
+- osv-scanner: the package, at any version, in any lockfile.
+- dep-guard: the package, in any manifest.
+- gitleaks: the file and line, in any commit. The same secret in another file
+  is a gitleaks finding with a date of its own.
 
 A finding that is not reported but cannot be confirmed gone is never fixed. It
 is unverified or suppressed.
@@ -367,9 +387,23 @@ recorded check commit dated no later than the finding's last sighting, still
 in history and holding the file, is used. Failing that, the commit that last
 changed the ledger is used, if it holds the file and that ledger's last check
 is dated no later than the finding's last sighting. With none of these, a gone
-file stays unverified. A commit
+file stays unverified. A copy is also looked for from the oldest recorded check
+commit that is still in history and has a file at that path. When that was
+already the same file, a copy committed after it, while the finding was still
+reported, is noticed later. When it was a different file, a copy is not noticed
+once a check has seen the finding with the copy there (see
+[What this cannot see](#what-this-cannot-see)). A commit
 dated after the last sighting is never used: another file may have taken the
 old path by then.
+
+A finding can also stay unverified after a real fix. This happens when its path
+held a different file at an earlier recorded check, that other file was copied
+to a path vault-guard never scans (to any path, when a vault-guard control file
+is present), and the finding was moved into the path later. The reason then
+names that unrelated copy as where the file moved. Look at the copy. If it does
+not hold the secret, remove it, or change it until git no longer sees it as a
+copy (less than 30 percent of it is the original); until then the finding stays
+unverified.
 
 A rename and a fix made in the same change read as unverified, because git
 records the move and the gate reports nothing at the new path. Run `status`
@@ -414,9 +448,15 @@ the finding still reads as fixed:
   less than 30 percent of it is the original. That is the similarity threshold
   this tool gives git. Below it git sees a removal and a new file, and only a
   gate that reports the secret at the new path keeps the finding.
-- A copy already present under a path vault-guard never scans when the finding
-  was first seen, or one made there later when history is then rewritten so
-  that no recorded commit from before the copy survives.
+- A copy already present under a path vault-guard never scans when a check
+  first saw the finding in the file it is now in, or one made there later when
+  history is then rewritten so that no recorded commit from before the copy
+  survives.
+- A copy under a path vault-guard never scans, made of a file whose path held a
+  different file at an earlier recorded check, once a check has seen the finding
+  with the copy there and the secret is then removed from the first file. The
+  oldest commit compared holds the different file and the newest already holds the
+  copy, so git shows no copy from either.
 - A secret that a check has already listed in two files, once one copy is
   removed. That copy's finding is closed, and the secret stays listed under
   the other finding, with that one's dates.
@@ -448,11 +488,21 @@ A supplied `--report` from a `--staged` run is recognised by dep-guard's mode
 or by an empty index. With dep-guard not in the report and something staged,
 nothing in it says so.
 
+A fixed finding gives its date to no other. A secret that is removed, checked
+as fixed, and later added again in another file is a new finding, dated from
+the check that sees it there.
+
 One mismatch goes the other way. vault-guard identifies a secret by its type,
 the first four characters and the length, so two different keys with the same
 three in different files can be paired: the older finding's id and dates move
-to the newer key. That keeps a finding open, never closes one, but it can make
-a new key read as older than it is.
+to the newer key. In the same way, a different key added while the older
+finding is not fixed takes the older one's first-seen date, and so does a
+different secret gitleaks finds at the same file and line in another commit.
+Most token types start with the same characters and have one length, so for
+them this is every token of the type: a new secret of that type, added while an
+older one is still open, takes the older one's date and can be overdue on its
+first check. That keeps a finding open, never closes one, and only ever makes a
+due date earlier, but it can make a new key read as older than it is.
 
 ### Coverage gaps
 
