@@ -213,7 +213,7 @@ function collect(root: string, opts: Options): Collected {
 // Git's view of where a finding's file went in the working tree since the
 // check that last saw it. A rename is followed wherever it lands. For
 // vault-guard, a copy from a file that also changed is followed into a path
-// vault-guard never scans (vaultGuardSkips, mirrored from vault-guard 1.15.5)
+// vault-guard never scans (vaultGuardSkips, mirrored from vault-guard 1.17.0)
 // and, whenever any vault-guard control file is present (`vaultGuardControls`),
 // into every path: an ignore entry in `.vault-guard.json` or
 // `.vault-guard.local.json`, or an entry in `.vault-guard.baseline.json`, may

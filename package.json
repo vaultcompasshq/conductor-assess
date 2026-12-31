@@ -2,7 +2,7 @@
   "name": "@vaultcompass/conductor-assess",
   "version": "1.0.0",
   "type": "module",
-  "description": "Audit the code you already have: a dated remediation ledger over conductor's report, mapped to OWASP ASVS and related SOC 2 criteria, re-checked until each finding is gone.",
+  "description": "Turns a security scan of a repository you already have into a dated list of findings, and checks that list again as you work through it.",
   "keywords": [
     "security",
     "guardrails",
@@ -45,7 +45,7 @@
   },
   "devDependencies": {
     "@types/node": "22.20.1",
-    "@vaultcompass/vault-guard": "1.15.5",
+    "@vaultcompass/vault-guard": "1.17.0",
     "typescript": "5.9.3"
   }
 }

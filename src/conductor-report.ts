@@ -61,8 +61,8 @@ export interface ConductorReport {
 // What a conductor/* id about a gate means for the ledger, whether conductor
 // writes it as a SARIF result or as a tool execution notification: conductor
 // has moved an id from one to the other (nothing-to-scan, in 0.18.0), and what
-// it means did not change. Classified from the source of conductor 0.14.0 and
-// 1.4.0 (rule-ids.ts, gate-runner.ts, osv-coverage.ts, osv-baseline.ts,
+// it means did not change. Classified from the source of conductor 0.14.0,
+// 1.4.0 and 1.6.0 (rule-ids.ts, gate-runner.ts, osv-coverage.ts, osv-baseline.ts,
 // normalize.ts, output-sarif.ts) and from 0.14.0's real output:
 //
 // - gap: the gate's output cannot be relied on for this run, so the whole
@@ -431,7 +431,7 @@ export function readConductorReport(path: string): ConductorReport {
 }
 
 // What in a run says that conductor did not look at the whole tree under the
-// repository's own policy, the same in conductor 0.14.0 and 1.4.0. A trust
+// repository's own policy, the same in conductor 0.14.0, 1.4.0 and 1.6.0. A trust
 // base is named in the conductor run, which is there only when conductor had
 // something to say; osv-scanner's comparison and dep-guard's mode ("audit" on
 // a full run, "base" or "staged" otherwise) say it on their own runs. A

@@ -5,6 +5,6 @@ minimumReleaseAge: 10080
 # pinned to one exact version. An entry has no effect, and can be removed,
 # once the version it names is older than the window above.
 minimumReleaseAgeExclude:
-  - '@vaultcompass/vault-guard@1.15.5'
-  - '@vaultcompass/vault-guard-core@1.15.5'
-  - '@vaultcompass/vault-guard-telemetry@1.15.5'
+  - '@vaultcompass/vault-guard@1.17.0'
+  - '@vaultcompass/vault-guard-core@1.17.0'
+  - '@vaultcompass/vault-guard-telemetry@1.17.0'

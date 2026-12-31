@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [1.0.0] - 2027-01-16
+## [1.0.0] - 2026-12-31
 
 First public release.
 
@@ -64,9 +64,9 @@ way as `raisedFrom`.
   trust base or `--staged` is refused.
 - `status` exits 2 in a GitHub Actions `pull_request` job, where conductor
   refuses to run without a trust base. Run it on `push` or `schedule`.
-- Report reading was checked against the source of conductor 0.14.0 and 1.4.0.
-  A later conductor is accepted, but a message id (`conductor/*`) this version
-  does not know is a coverage gap (exit 2), whichever gate it names,
+- Report reading was checked against the source of conductor 0.14.0, 1.4.0 and
+  1.6.0. A later conductor is accepted, but a message id (`conductor/*`) this
+  version does not know is a coverage gap (exit 2), whichever gate it names,
   intent-guard included, or when it names none. The gap line says to upgrade
   conductor-assess. A result or notification that
   cannot be read is a gap in the same way, a result with a field of the wrong

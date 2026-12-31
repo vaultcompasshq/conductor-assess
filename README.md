@@ -372,7 +372,7 @@ the findings. But `vault-guard init` writes a `.vault-guard.json` by
 default, so in any repository where it has run, the same change stays
 unverified (exit 2) for as long as git records the copy.
 
-The paths vault-guard never scans are mirrored from vault-guard 1.15.5: its
+The paths vault-guard never scans are mirrored from vault-guard 1.17.0: its
 never-scanned root directories, and `.lock`, `.log`, `.map`, lockfile names,
 minified and bundled files, `.pnp.cjs` and `.pnp.loader.mjs`. The list must be
 re-checked on a vault-guard upgrade. vault-guard also skips a file whose
@@ -564,9 +564,9 @@ when it names intent-guard. Turning intent-guard off is not a gap.
 
 ### Which conductor reports it can read
 
-conductor-assess was checked against the source of two versions of conductor,
-0.14.0 and 1.4.0, and accepts the report as both write it. Between them some
-messages changed form:
+conductor-assess was checked against the source of three versions of conductor,
+0.14.0, 1.4.0 and 1.6.0, and accepts the report as all three write it. Between
+the first two some messages changed form:
 
 - "Nothing to scan" is a SARIF result from 0.14.0 to 0.17.0 and a notification
   from 0.18.0.

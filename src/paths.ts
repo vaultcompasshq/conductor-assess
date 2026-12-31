@@ -395,15 +395,15 @@ export function hasPath(root: string, commit: string, rel: string): boolean {
   return spawnSync('git', ['-C', root, 'cat-file', '-e', `${commit}:${rel}`], { env: gitEnv(root) }).status === 0;
 }
 
-// The paths vault-guard never scans, mirrored from vault-guard 1.15.5's
+// The paths vault-guard never scans, mirrored from vault-guard 1.17.0's
 // packages/core/src/utils/file-utils.ts (shouldIgnoreDirectory,
 // shouldIgnoreFile, isGeneratedArtifact, getGitFilesToScan). Re-check on a
 // vault-guard upgrade. Not mirrored: vault-guard's content-based binary
 // classifier and its config `ignore` patterns (the latter are control files,
-// hashed instead). Checked against 1.15.5: the lists are the same as in
-// 1.12.1. A tracked file is skipped by directory name only when the name is a
+// hashed instead). Checked against 1.17.0: the lists are the same as in
+// 1.15.5 and 1.12.1. A tracked file is skipped by directory name only when the name is a
 // direct child of the root; an untracked one at any depth.
-export const VAULT_GUARD_SKIPS_VERSION = '1.15.5';
+export const VAULT_GUARD_SKIPS_VERSION = '1.17.0';
 const VAULT_GUARD_DIRS = new Set([
   'node_modules', '.git', 'dist', 'build', 'coverage', '.next', '.turbo', '.yarn', 'vendor', '.venv', 'venv',
   '__pycache__', '.mypy_cache', '.pytest_cache', '.gradle', '.svelte-kit',
