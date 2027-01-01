@@ -37,7 +37,7 @@ npm install -g @vaultcompass/conductor @vaultcompass/dep-guard @vaultcompass/vau
 
 conductor init             # writes .guardrails.yaml, conductor's settings
 conductor-assess assess    # writes .conductor-assess/ASSESSMENT.md and baseline.json
-git add .guardrails.yaml .conductor-assess && git commit -m "Security baseline"
+git add .guardrails.yaml .gitignore .conductor-assess && git commit -m "Security baseline"
 ```
 
 `assess` prints one summary line and exits 0 when every check ran, even with
