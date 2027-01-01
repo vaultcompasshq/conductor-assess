@@ -8,7 +8,7 @@
 | Any earlier minor      | :x:                |
 
 An earlier minor is not patched. The latest published minor is the one
-`pnpm view @vaultcompass/conductor-assess version` reports.
+`npm view @vaultcompass/conductor-assess version` reports.
 
 ## Reporting a vulnerability
 

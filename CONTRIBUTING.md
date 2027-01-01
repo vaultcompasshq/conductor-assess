@@ -88,6 +88,10 @@ that commit on a maintainer's machine:
     pnpm build
     pnpm publish --access public
 
+`pnpm publish` refuses when the branch checked out is not `main` or `master`
+or the tree is not clean, so run this with `main` checked out at that commit
+and a clean tree.
+
 Then set up the three controls the publish depends on, before any tag is
 pushed:
 

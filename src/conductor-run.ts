@@ -179,7 +179,7 @@ export function runConductor(root: string, opts: { binary?: string; timeoutMs?: 
   }
   result.version = v.stdout.trim();
   if (!atLeast(result.version, MIN_CONDUCTOR)) {
-    result.error = `conductor ${oneLine(result.version)} (${binary}) is too old; conductor-assess needs conductor ${MIN_CONDUCTOR} or later. Upgrade with: pnpm add -g @vaultcompass/conductor@latest, or give --conductor <path> to a newer one.`;
+    result.error = `conductor ${oneLine(result.version)} (${binary}) is too old; conductor-assess needs conductor ${MIN_CONDUCTOR} or later. Upgrade with: npm install -g @vaultcompass/conductor@latest, or give --conductor <path> to a newer one.`;
     return result;
   }
 
