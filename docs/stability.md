@@ -83,8 +83,10 @@ Each finding: `id`, `rule`, `title`, `severity`, `asvs`, `soc2`, `fix`,
 `source`, `file`, `line`, `identity`, `evidence`, `firstSeen`, `due`,
 `status` (`open`, `overdue` or `fixed`), `lastSeen`, `controlsFirst`,
 `controlsAt`, and when they apply `advisories`, `fixedOn`, `seenHead`,
-`inputs`, `online`, `movedFrom`, `suppressed` (`since`, `by`), `unverified`,
-`unverifiedReason`, `new`, `datedFrom` and `raisedFrom`.
+`fileSince`, `inputs`, `online`, `movedFrom`, `suppressed` (`since`, `by`), `unverified`,
+`unverifiedReason`, `new`, `datedFrom` and `raisedFrom`. `fileSince` is the
+check head of the first check that saw the finding in its current file; a
+ledger written before that key existed is still read.
 
 `datedFrom` is the `id` of the finding this one took its `firstSeen` from: it
 matched that finding (same gate and rule, and the same masked value, package,
