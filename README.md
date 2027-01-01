@@ -95,6 +95,9 @@ The table is from runs with conductor 1.4.0, vault-guard 1.15.5 and gitleaks
 recorded and edited conductor reports: see
 [tests/cli.test.ts](./tests/cli.test.ts), under "missing is not fixed".
 The full rules are in [How findings are matched](#how-findings-are-matched-detail).
+The table was not made again for conductor 1.6.0 and vault-guard 1.17.0, which
+the tool was checked against later. The copied secret, in the second point
+above, was seen on those two.
 
 ## Where findings come from
 

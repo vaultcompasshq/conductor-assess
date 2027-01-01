@@ -155,7 +155,7 @@ describe('conductor-assess CLI', () => {
     // The first line names the version found and the command that fixes it.
     const first = r.stderr.trim().split('\n')[0]!;
     assert.match(first, /conductor 0\.13\.2 \(.+\) is too old/);
-    assert.match(first, /pnpm add -g @vaultcompass\/conductor@latest/);
+    assert.match(first, /npm install -g @vaultcompass\/conductor@latest/);
     assert.ok(!existsSync(join(root, '.conductor-assess')));
   });
 
