@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The setup block now adds `.gitignore` as well, because `conductor init` appends `.guardrails/` to that file.
+
 ## [1.0.0] - 2026-12-31
 
 First public release.
