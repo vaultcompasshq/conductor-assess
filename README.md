@@ -395,7 +395,9 @@ the first check that saw it in its current file), copies are read from every
 recorded check commit still in history, dated no later than the last sighting,
 equal to `fileSince` or a descendant of it, and holding the file; a copy from
 any of those commits counts. A ledger written before this key existed has no
-`fileSince`, and a copy is still looked for from the oldest recorded check
+`fileSince`, and a `fileSince` commit can leave the history (the branch the
+check ran on is merged as one new commit, or history is rewritten). In both
+cases a copy is still looked for from the oldest recorded check
 commit that is still in history and has a file at that path. When that was
 already the same file, a copy committed after it, while the finding was still
 reported, is noticed later. When it was a different file, a copy is not noticed
@@ -461,7 +463,8 @@ the finding still reads as fixed:
   history is then rewritten so that no recorded commit from before the copy
   survives.
 - A finding whose ledger entry has no `fileSince` (written before that key
-  existed), when the path held a different file at an earlier recorded check:
+  existed), or whose `fileSince` commit is no longer in the history, when the
+  path held a different file at an earlier recorded check:
   a later copy can then read as fixed, or an unrelated copy of that earlier
   file can hold a real fix.
 - A secret that a check has already listed in two files, once one copy is

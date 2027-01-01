@@ -57,7 +57,8 @@
   present under a path vault-guard never scans when a check first saw the
   finding in the file it is now in, or made there later when history is then
   rewritten past that sighting; a finding whose ledger entry has no
-  `fileSince` (written before that key existed), when the path held a
+  `fileSince` (written before that key existed) or whose `fileSince` commit
+  is no longer in the history, when the path held a
   different file at an earlier recorded check; a
   lockfile edited in place to drop a package; another version of a gate
   other than gitleaks that no longer reports a rule (versions are read, not

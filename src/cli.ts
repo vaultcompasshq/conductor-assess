@@ -297,7 +297,11 @@ function moveReader(
     // When fileSince is recorded, a copy from any qualifying check counts.
     // The path may have held a different file before that commit, and the
     // newest base may already contain a later copy.
-    if (f.fileSince) {
+    // Only while that commit is still in the history of HEAD. After a branch
+    // is merged as one new commit, or history is rewritten, no recorded check
+    // descends from it, and reading nothing would let a copy read as the fix:
+    // the rule for a ledger without the key applies then.
+    if (f.fileSince && isAncestor(root, f.fileSince) === true) {
       const seen = new Set<string>();
       for (const b of fallbacks) {
         if (b.ledger || b.date > f.lastSeen || seen.has(b.commit)) continue;

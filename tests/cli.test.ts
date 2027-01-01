@@ -1419,6 +1419,42 @@ describe('missing is not fixed: moves and history', () => {
     assert.ok(later.j.gaps.some((g: any) => g.reason === 'src/config.js moved to vendor/config.js, which vault-guard did not report'));
   });
 
+  for (const keep of [true, false]) {
+    it(`a vendor/ copy stays in view after the branch a check ran on is merged as one commit (fileSince ${keep ? 'recorded' : 'absent'})`, () => {
+      const root = assessed();
+      const text = read(root, 'src/config.js');
+      // A feature branch: the keys are cut into a new file and a check sees
+      // them there, so fileSince is a commit of the branch.
+      git(root, 'checkout', '-q', '-b', 'feature');
+      writeFileSync(join(root, 'src/keys.js'), text.split('\n').slice(0, 3).join('\n') + '\n');
+      writeFileSync(join(root, 'src/config.js'), text.split('\n').slice(3).join('\n'));
+      git(root, 'add', 'src');
+      git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'cut keys');
+      const first = status(root, '2026-10-27', vaultAt(root, 'src/keys.js'));
+      assert.equal(first.j.counts.fixed, 0);
+      if (!keep) {
+        const b = ledger(root);
+        for (const f of b.findings) delete f.fileSince;
+        writeFileSync(join(root, '.conductor-assess/baseline.json'), JSON.stringify(b));
+      }
+      commitLedger(root);
+      // The branch is merged as one new commit: the check commit of the
+      // branch is not in the history of HEAD.
+      git(root, 'checkout', '-q', '-');
+      git(root, 'merge', '-q', '--squash', 'feature');
+      git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'squashed');
+      mkdirSync(join(root, 'vendor'));
+      writeFileSync(join(root, 'vendor/keys.js'), read(root, 'src/keys.js'));
+      writeFileSync(join(root, 'src/keys.js'), "export const key0 = process.env.KEY_0;\nexport const key1 = process.env.KEY_1;\nexport const key2 = process.env.KEY_2;\n");
+      git(root, 'add', 'src', 'vendor');
+      git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'vendor copy and strip');
+      const later = status(root, '2026-10-28', noVault(root));
+      assert.equal(later.status, 2, JSON.stringify(later.j));
+      assert.equal(later.j.counts.fixed, 0);
+      assert.ok(later.j.gaps.some((g: any) => g.reason === 'src/keys.js moved to vendor/keys.js, which vault-guard did not report'));
+    });
+  }
+
   // The finding in src/keys.js has the date of the one in src/config.js, which
   // is before any check that held src/keys.js. The base for its copies must
   // still be the first check that did, not the last.
