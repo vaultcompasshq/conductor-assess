@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { SCRATCH, scratchDir } from './helpers/scratch.ts';
 import type { RawFinding } from '../src/conductor-report.ts';
 import {
+  commitsTouching,
   hasPath,
   headCommit,
   isAncestor,
@@ -352,6 +353,28 @@ describe('git facts', () => {
     assert.equal(hasPath(root, head, 'src/absent.js'), false);
     assert.equal(hasPath(root, 'HEAD', 'src/config.js'), false);
     assert.equal(hasPath(root, 'd'.repeat(40), 'src/config.js'), false);
+  });
+
+  it('lists the commits that changed a file, oldest first, and says null when git cannot', () => {
+    const root = committedRepo();
+    const first = headCommit(root)!;
+    const save = (name: string, text: string) => {
+      writeFileSync(join(root, name), text);
+      run(root, 'add', '-A');
+      run(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', name);
+      return headCommit(root)!;
+    };
+    const second = save('src/config.js', 'two\n');
+    save('other.txt', 'x\n');
+    const third = save('src/config.js', 'three\n');
+    assert.deepEqual(commitsTouching(root, null, 'src/config.js'), [first, second, third]);
+    assert.deepEqual(commitsTouching(root, first, 'src/config.js'), [second, third]);
+    assert.deepEqual(commitsTouching(root, third, 'src/config.js'), []);
+    // The path is a name, never a pattern.
+    assert.deepEqual(commitsTouching(root, null, 'src/*.js'), []);
+    assert.deepEqual(commitsTouching(root, null, ':/'), []);
+    assert.equal(commitsTouching(root, 'HEAD', 'src/config.js'), null);
+    assert.equal(commitsTouching(root, 'd'.repeat(40), 'src/config.js'), null);
   });
 
   it('names the commit that last touched a file', () => {

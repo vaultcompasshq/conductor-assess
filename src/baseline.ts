@@ -155,9 +155,21 @@ export interface Replacement {
 // Whether git records a finding's file as moved since the check that last saw
 // it: the new path, null for no move, "missing" when the file is still tracked
 // but not in the working tree (so the gate did not read it), "unknown" when
-// git cannot say and the file is gone. Never asked in a partial clone: the CLI
-// refuses one before anything runs.
-export type MoveFact = { to: string } | null | 'unknown' | 'missing';
+// git cannot say and the file is gone, "never-committed" when in addition no
+// commit ever held it, "no-base" when the file is there and no commit holds it
+// to compare with, "git-failed" when a git call failed or stopped short. Never
+// asked in a partial clone: the CLI refuses one before anything runs.
+export type MoveFact = { to: string } | null | 'unknown' | 'missing' | 'never-committed' | 'no-base' | 'git-failed';
+
+// Why a finding with one of these facts is not closed. What clears the first:
+// any commit that holds a file at the path is something to compare with.
+// How to clear a vault-guard finding whose file is gone for good.
+const CLEARS = 'If what was found there is really gone, commit a file without it at that path and run status; once the finding reads fixed, that file can be deleted';
+const NOT_COMPARED: Readonly<Record<'never-committed' | 'no-base' | 'git-failed', (file: string) => string>> = {
+  'never-committed': (file) => `${file} is gone and no commit ever held it, so git cannot tell a deletion from a move. ${CLEARS}`,
+  'no-base': (file) => `no commit holds ${file} to compare with, so git cannot show whether it was copied. Commit the file, then run status again`,
+  'git-failed': (file) => `git could not finish comparing ${file} with earlier commits, so a move or a copy cannot be ruled out. Run status again`,
+};
 
 // Everything a check knows besides conductor's results, gathered by the CLI
 // so reconcile stays a pure function.
@@ -181,7 +193,7 @@ export interface CheckContext {
 
 export type AssessContext = Pick<CheckContext, 'date' | 'conductor' | 'coverage' | 'head' | 'tracked' | 'controls' | 'depGuardOnline' | 'ledger'>;
 
-const unreported = (f: RawFinding) => f.skippedPath || f.ignoredPath;
+const unreported = (f: RawFinding) => f.skippedPath || f.ignoredPath || f.untrackedPath;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const FINDING_ID = /^[0-9a-f]{12}$/;
@@ -656,7 +668,8 @@ export function reconcile(baseline: Baseline, raw: RawFinding[], ctx: CheckConte
   const sameFileUnreported = index(unreportedNow, (r) => sameFileKey(r.source, r.ruleId, r.file, r.identity));
   // Pass 2: any other file, against reported results.
   const crossReported = index(reported, (r) => crossKey(r.source, r.ruleId, r.identity));
-  // Pass 3: any other file, against results under a skipped or ignored path
+  // Pass 3: any other file, against results under a skipped or ignored path,
+  // or in an untracked file git does not ignore (still a gap of its own),
   // that appeared after the finding did (appearedAfter), whether or not the
   // original file is still tracked. A copy made under tests/, docs/ or
   // vendor/ keeps the finding open, even one made while the original was
@@ -711,7 +724,7 @@ export function reconcile(baseline: Baseline, raw: RawFinding[], ctx: CheckConte
     // git records the file as moved, and the gate did not report it there.
     const mv = moveOf(i);
     if (mv === 'unknown') {
-      const why = `${f.file} is no longer tracked and git cannot tell a move from a removal`;
+      const why = `${f.file} is no longer tracked and git cannot tell a move from a removal${f.source === 'vault-guard' ? `. ${CLEARS}` : ''}`;
       reasons.push(why);
       extraGaps.push({ scanner: f.source, reason: why, kind: 'input' });
     } else if (mv === 'missing') {
@@ -720,6 +733,10 @@ export function reconcile(baseline: Baseline, raw: RawFinding[], ctx: CheckConte
       const why = `${f.file} is tracked but missing from the working tree, so ${f.source} did not read it`;
       reasons.push(why);
       extraGaps.push({ scanner: f.source, reason: why, kind: 'input' });
+    } else if (typeof mv === 'string') {
+      const why = NOT_COMPARED[mv](f.file);
+      reasons.push(why);
+      extraGaps.push({ scanner: f.source, reason: why, kind: 'diagnostic' });
     } else if (mv) {
       const why = `${f.file} moved to ${mv.to}, which ${f.source} did not report`;
       reasons.push(why);

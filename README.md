@@ -355,6 +355,15 @@ is unverified when any of these is true:
 - git records the file as renamed, and the gate did not report it at the new
   path.
 - For vault-guard, git records a copy of the file, as described next.
+- For vault-guard, no commit holds the file to compare with. Commit the file,
+  then run `status` again.
+- The file is gone and nothing git can compare with held it. For vault-guard,
+  a file that a check saw untracked or staged, deleted before any commit held
+  it, is the common case: git cannot tell that from a move. To clear a
+  vault-guard finding once the secret is really gone, commit a file without it
+  at that path and run `status`. When the finding reads fixed, that file can be
+  deleted. The reason in the report says this too.
+- A git command this tool needs for these comparisons failed or stopped short.
 - The clone is shallow, or gitleaks stopped reporting a commit that is still
   in history. A gitleaks finding becomes fixed only when its commit is no
   longer in history.
@@ -402,13 +411,32 @@ commit that is still in history and has a file at that path. When that was
 already the same file, a copy committed after it, while the finding was still
 reported, is noticed later. When it was a different file, a copy is not noticed
 once a check has seen the finding with the copy there (see
-[What this cannot see](#what-this-cannot-see)). A commit
+[What this cannot see](#what-this-cannot-see)). To decide that a file was
+deleted and not moved, a recorded check commit
 dated after the last sighting is never used: another file may have taken the
 old path by then.
 
-A finding whose ledger entry has no `fileSince` can also stay unverified after
+The gates read the working tree, so a check can see a secret in a file that is
+untracked, staged or edited, and then the commit of that check does not hold
+the file as the gate read it. For vault-guard, a rename or a copy is therefore
+also looked for from every commit that changed the file after the `fileSince`
+commit. When that commit is missing, the start is the first of these still in
+history: the newest recorded check dated before the finding's first-seen date,
+the oldest recorded check, the check that last saw the finding. With none of
+them, every commit in history that changed the file is compared. A move or a
+copy found from any of these commits keeps the finding unverified.
+
+These commits can also let a finding read as fixed. When the commit of the
+check that last saw the finding is in history but does not hold the file, a
+later commit has to hold it before the finding can close: that commit is then
+what shows the file was not moved or copied. An older commit with a file at the
+path does not count, because that may have been another file.
+
+A finding whose ledger entry has no `fileSince`, or whose `fileSince` commit is
+no longer in the history, can also stay unverified after
 a real fix. This happens when its path held a different file at an earlier
-recorded check, that other file was copied to a path vault-guard never scans
+recorded check, or since the commit the comparison starts from, that other file
+was copied to a path vault-guard never scans
 (to any path, when a vault-guard control file is present), and the finding was
 moved into the path later. The reason then names that unrelated copy as where
 the file moved. Look at the copy. If it does not hold the secret, remove it, or
@@ -462,6 +490,13 @@ the finding still reads as fixed:
   first saw the finding in the file it is now in, or one made there later when
   history is then rewritten so that no recorded commit from before the copy
   survives.
+- A secret vault-guard saw in a file before it was committed there, when the
+  file is copied or moved under a path vault-guard never scans before that
+  first commit, or in the same commit. Commit the file before you copy or move
+  it. This holds when the file is deleted afterwards as well.
+- A dep-guard or osv-scanner finding first seen in an edit to a committed
+  manifest or lockfile that was not committed yet, when the file is moved
+  later to a path the gate does not report.
 - A finding whose ledger entry has no `fileSince` (written before that key
   existed), or whose `fileSince` commit is no longer in the history, when the
   path held a different file at an earlier recorded check:
@@ -530,9 +565,22 @@ fixed while it is missing. These are gaps too:
   looking. So the finding stays unverified and the exit code is 2 until the
   gate scans something again. vault-guard 1.15.5 refuses such a scan itself,
   so there the gap reads `gate-failed`.
-- **A finding has no place in the repository.** Its path is never written. A
+- **A finding has no place in the repository.** A
   vault-guard finding in an untracked file is counted here unless git ignores
-  the file. A vault-guard finding in a lockfile is not reported.
+  the file. The path is not written, with two exceptions, both for an untracked
+  file that git does not ignore. When a finding already in the ledger has moved
+  into the file, the ledger records that path. When git sees the file as a move
+  or a copy of a finding's file and the gate reports nothing there, the reason
+  names it. A git-ignored path, or one outside the repository, is never written;
+  an untracked symlink counts as a file of the repository under its own path,
+  and the path it points to is not written. For any other vault-guard result in
+  an untracked file that git does not ignore, the ledger keeps, under
+  `unreportedSeen`, the date it was first seen and a 12-character hash of its
+  rule, path, token type and masked value. The path cannot be read from the
+  hash, but someone who guesses all four can confirm the guess. The hash is
+  what keeps a file that already held the secret at the baseline from being
+  taken for the place a finding moved to. A vault-guard finding in a lockfile
+  is not reported.
 - **A gap names no gate**: a `conductor/*` id with no gate, a conductor run
   that did not complete and does not say which gate failed, or a malformed
   part of the report. It holds back every finding that is not reported,
@@ -606,8 +654,13 @@ the repository can choose, as [Trust](#trust) says.
 The step changes nothing in the repository's index, refs or object content,
 though hashing an object the repository already has can refresh that object
 file's timestamp. It hashes every tracked and untracked, not-ignored file once
-for each commit it compares with, so its time and temporary disk space grow
-with the size of the tree, untracked files included.
+per run, so its time and temporary disk space grow with the size of the tree,
+untracked files included. Each commit it compares with then adds one
+`git diff`. For a vault-guard finding that is no longer reported, that is every
+commit that changed its file since the finding was first seen there, so the time
+grows with their number: in a small test repository with 200 files changed and
+200 added since, a run took about 2 seconds for 50 such commits and about 36
+seconds for 1000. There is no limit on it.
 
 A partial clone (`git clone --filter`) is refused: `status`, and `assess`
 unless it reads a supplied `--report`, exit 2 before conductor or any git

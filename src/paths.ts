@@ -127,10 +127,17 @@ export function gitIgnores(root: string, file: string): boolean {
 // marks what the rules skip. A location that cannot be made repo-relative is
 // counted, never written. A vault-guard finding on an untracked file is
 // dropped only if git ignores it: a local .env is not the repository's problem.
+// Otherwise it is counted, and when `listed` (listedFiles) holds the file it is
+// also kept as an unreported result, so that it can carry a finding already in
+// the ledger. Only git's own list decides that: a path git ignores, or one
+// below a symlinked folder, is not on it. An untracked symlink to a file is on
+// it even when the file is outside the repository: the link's own path can then
+// be written, never the path it points to.
 export function placeFindings(
   raw: RawFinding[],
   root: string,
   tracked: ReadonlySet<string>,
+  listed: ReadonlySet<string> = new Set(),
 ): { placed: RawFinding[]; unplaceable: number; unplaceableBySource: Partial<Record<Source, number>> } {
   const prefixes = [resolve(root)];
   try {
@@ -176,6 +183,7 @@ export function placeFindings(
       // deliberately untracked. Anything else is a gap, never a silent drop.
       if (existsSync(join(root, file)) && gitIgnores(root, file)) continue;
       lost(f.source);
+      if (listed.has(file)) placed.push({ ...next, untrackedPath: true });
       continue;
     }
     placed.push(isSkipped(file) ? { ...next, skippedPath: true } : next);
@@ -260,11 +268,28 @@ export function isAncestorOf(root: string, ancestor: string, commit: string): bo
 }
 
 // The commit that last changed a repo-relative path, or null. Used as a
-// reachable base for rename detection when a recorded commit is gone.
+// reachable base for rename detection when a recorded commit is gone. rev-list
+// and not log: log reads the repository's log settings, one of which
+// (log.showSignature) starts a program and prints before the commit.
 export function lastCommitTouching(root: string, rel: string): string | null {
-  const result = spawnSync('git', ['-C', root, 'log', '-1', '--format=%H', '--', rel], { encoding: 'utf8', env: gitEnv(root) });
+  const result = spawnSync('git', ['--literal-pathspecs', '-C', root, 'rev-list', '--max-count=1', 'HEAD', '--', rel], { encoding: 'utf8', env: gitEnv(root) });
   const commit = result.status === 0 ? result.stdout.trim() : '';
   return COMMIT.test(commit) ? commit : null;
+}
+
+// Every commit in the history of HEAD that changed a path, oldest first,
+// commits of merged branches included; only those after `since` when given.
+// Null when git could not say.
+export function commitsTouching(root: string, since: string | null, rel: string): string[] | null {
+  if (since !== null && !COMMIT.test(since)) return null;
+  const result = spawnSync(
+    'git',
+    ['--literal-pathspecs', '-C', root, 'rev-list', '--full-history', '--reverse', since === null ? 'HEAD' : `${since}..HEAD`, '--', rel],
+    { encoding: 'utf8', maxBuffer: BIG, env: gitEnv(root) },
+  );
+  if (result.status !== 0) return null;
+  const commits = result.stdout.split('\n').filter(Boolean);
+  return commits.every((c) => COMMIT.test(c)) ? commits : null;
 }
 
 export interface Moves {
@@ -301,13 +326,22 @@ const BIG = 256 * 1024 * 1024;
 // Nothing in the repository's index, refs or object content changes; hashing
 // an object the repository already has can refresh that object file's mtime.
 //
-// -l0 lifts git's rename limit. Null when git cannot say (the commit is gone,
-// or not hex); "incomplete" when git says it skipped rename detection.
-export function movesSince(root: string, commit: string): Moves | 'incomplete' | null {
-  if (!COMMIT.test(commit)) return null;
+// The files are hashed once, when this is made, however many commits are then
+// compared. Null when git cannot build the index. The caller closes it, which
+// removes the throwaway folder.
+export interface WorkingTree {
+  // -l0 lifts git's rename limit. Null when git cannot say (the commit is
+  // gone, or not hex); "incomplete" when git says it skipped rename detection.
+  movesSince(commit: string): Moves | 'incomplete' | null;
+  close(): void;
+}
+
+export function readWorkingTree(root: string): WorkingTree | null {
   const objects = gitPath(root, 'objects');
   if (!objects) return null;
   const tmp = mkdtempSync(join(tmpdir(), 'conductor-assess-moves-'));
+  const close = () => rmSync(tmp, { recursive: true, force: true });
+  let built = false;
   try {
     mkdirSync(join(tmp, 'objects'));
     mkdirSync(join(tmp, 'hooks'));
@@ -365,18 +399,34 @@ export function movesSince(root: string, commit: string): Moves | 'incomplete' |
       if (one.status !== 0) return null;
       lines.push(`${f.mode} ${one.stdout.trim()}\t${f.path}`);
     }
-    const built = git(['update-index', '-z', '--index-info'], scratch, lines.map((l) => `${l}\0`).join(''));
-    if (built.status !== 0) return null;
-
-    const result = git(
-      ['diff', '--cached', '--no-ext-diff', '--no-textconv', `-M${MOVE_SIMILARITY}`, `-C${MOVE_SIMILARITY}`, '-l0', '--name-status', '-z', commit, '--'],
-      scratch,
-    );
-    if (result.status !== 0) return null;
-    if (/rename detection was skipped/i.test(result.stderr)) return 'incomplete';
-    return parseMoves(result.stdout);
+    if (git(['update-index', '-z', '--index-info'], scratch, lines.map((l) => `${l}\0`).join('')).status !== 0) return null;
+    built = true;
+    return {
+      movesSince(commit) {
+        if (!COMMIT.test(commit)) return null;
+        const result = git(
+          ['diff', '--cached', '--no-ext-diff', '--no-textconv', `-M${MOVE_SIMILARITY}`, `-C${MOVE_SIMILARITY}`, '-l0', '--name-status', '-z', commit, '--'],
+          scratch,
+        );
+        if (result.status !== 0) return null;
+        if (/rename detection was skipped/i.test(result.stderr)) return 'incomplete';
+        return parseMoves(result.stdout);
+      },
+      close,
+    };
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    if (!built) close();
+  }
+}
+
+// One commit compared, for a caller that needs no other.
+export function movesSince(root: string, commit: string): Moves | 'incomplete' | null {
+  if (!COMMIT.test(commit)) return null;
+  const tree = readWorkingTree(root);
+  try {
+    return tree ? tree.movesSince(commit) : null;
+  } finally {
+    tree?.close();
   }
 }
 
@@ -402,12 +452,15 @@ function parseMoves(stdout: string): Moves {
   return moves;
 }
 
-// Whether a commit holds a path. The commit must be plain hex; commit and path
-// go to git as one argv element that starts with the hex, so neither can be
-// read as an option.
-export function hasPath(root: string, commit: string, rel: string): boolean {
+// Whether a commit holds a path. The commit must be plain hex, and the path
+// follows "--", so neither can be read as an option. A commit that is gone
+// holds nothing; null when the commit is there and git could not say.
+export function hasPath(root: string, commit: string, rel: string): boolean | null {
   if (!COMMIT.test(commit) || rel === '' || rel.includes('\0')) return false;
-  return spawnSync('git', ['-C', root, 'cat-file', '-e', `${commit}:${rel}`], { env: gitEnv(root) }).status === 0;
+  const result = spawnSync('git', ['--literal-pathspecs', '-C', root, 'ls-tree', '-z', '--name-only', '--full-tree', commit, '--', rel], { encoding: 'utf8', env: gitEnv(root) });
+  if (result.status === 0) return result.stdout.split('\0').includes(rel);
+  const exists = spawnSync('git', ['-C', root, 'cat-file', '-e', `${commit}^{commit}`], { env: gitEnv(root) });
+  return exists.status === 0 ? null : false;
 }
 
 // The paths vault-guard never scans, mirrored from vault-guard 1.17.0's
@@ -436,11 +489,25 @@ export function vaultGuardSkips(rel: string, tracked: boolean): boolean {
 }
 
 // Whether a repo-relative path is present in the working tree (lstat only).
-export function onDisk(root: string, rel: string): boolean {
-  try {
-    lstatSync(join(root, rel));
-    return true;
-  } catch {
-    return false;
-  }
+// A file system that ignores case also answers to the old spelling after a
+// rename that changes only case, so a path git does not list is absent when it
+// is the same file as one git lists (`listed`, from listedFiles) under a
+// spelling that differs in case.
+export function onDisk(root: string, rel: string, listed: readonly string[]): boolean {
+  const stat = (p: string) => {
+    try {
+      return lstatSync(join(root, p), { bigint: true });
+    } catch {
+      return null;
+    }
+  };
+  const here = stat(rel);
+  if (!here) return false;
+  if (listed.includes(rel)) return true;
+  const folded = rel.toLowerCase();
+  return !listed.some((p) => {
+    if (p.toLowerCase() !== folded) return false;
+    const other = stat(p);
+    return other !== null && other.dev === here.dev && other.ino === here.ino;
+  });
 }
