@@ -11,6 +11,7 @@
   - A commit from before the last sighting no longer shows that a file was not moved when the commit of that sighting lacks the file: the path may have held a different file then.
   - The reason for a vault-guard finding whose file is no longer tracked now says how to clear it.
   - Still not seen: a copy or a move made before the first commit of the file, or in the same commit (README, "What this cannot see").
+- Fixed: a vault-guard finding read as fixed when its file was copied to a path vault-guard never scans, a check still saw the original, and the original was then deleted. 1.0.0 has this too. The copy is now looked for from the earlier recorded checks, as it already was for a file that is still there. A copy in a path vault-guard does scan, committed by the last check that saw the finding, does not hold it when no vault-guard control file is present.
 - Fixed: with `log.showSignature` on and a signed ledger commit, the commit that last changed the ledger could not be read, and git started the signature program. `git rev-list` is used instead.
 - Fixed: on a file system that ignores case, a rename that changes only case (`Vendor/` to `vendor/`) was not seen as a move, and the finding could read as fixed.
 - The working tree is hashed once per `status` run, not once for each commit it is compared with.

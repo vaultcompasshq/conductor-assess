@@ -244,7 +244,10 @@ function collect(root: string, opts: Options): Collected {
 // comparing against it would read the later removal of that other file as the
 // finding's fix. When the finding records fileSince, copies are read from
 // every recorded check commit still in history, dated no later than the last
-// sighting, equal to fileSince or a descendant of it, and holding the file.
+// sighting, equal to fileSince or a descendant of it, and holding the file. A
+// gone vault-guard file is looked for from those same bases too: its copy may
+// have been committed before the last sighting, and the newest base, which then
+// holds the copy, shows a plain deletion.
 //
 // The gates read the working tree, and a recorded check commit is only HEAD at
 // that check: it need not hold the file as the gate saw it, or at all, when the
@@ -361,13 +364,55 @@ function moveReader(
       const head = present ? headCommit(root) : null;
       return moves !== null || (head !== null && holds(head));
     };
+    const unscanned = (dest: string) => vaultGuardConfigured || vaultGuardSkips(dest, tracked.has(dest));
+    // What copies are read from, besides the commits that changed the file.
+    function* copyBases(): Generator<Moves | null> {
+      // When fileSince is recorded, a copy from any qualifying check counts.
+      // The path may have held a different file before that commit, and the
+      // newest base may already contain a later copy.
+      // Only while that commit is still in the history of HEAD. After a branch
+      // is merged as one new commit, or history is rewritten, no recorded check
+      // descends from it, and reading nothing would let a copy read as the fix:
+      // the rule for a ledger without the key applies then.
+      if (f.fileSince && inHistory(f.fileSince)) {
+        for (const commit of new Set(dated.filter((b) => !b.ledger).map((b) => b.commit))) {
+          if (commit !== f.fileSince && !sure(isAncestorOf(root, f.fileSince, commit))) continue;
+          if (holds(commit)) yield usable(commit);
+        }
+        return;
+      }
+      // No fileSince: copies from the EARLIEST recorded base that holds the
+      // file: the check heads dated on or before the finding's last sighting,
+      // oldest first, then the same order as for renames. The newest base
+      // advances on every sighting, and git cannot report a copy whose
+      // destination already exists in its base, so a copy committed while the
+      // original was still seen would vanish from it. The limit is the last
+      // sighting, not the first: a finding that moved, or was dated from
+      // another, has a firstSeen older than the file it is in, and stopping
+      // there would leave only the newest base. The newest base (`moves`) is
+      // read as well: the earliest one can hold a different file at that path,
+      // and git sees no copy from that.
+      yield firstUsable([...early, ...candidates]);
+      yield moves;
+    }
     if (!present) {
       const to = moves?.renamed.get(f.file);
       if (to) return { to };
+      // Once the file is gone git calls one of its copies a rename. A copy that
+      // the commit of the last sighting already holds is judged as a copy is:
+      // vault-guard read it at that check, unless it never scans the path.
+      const goneTo = (found: Moves | null) =>
+        [found?.renamed.get(f.file), ...(found?.copied.get(f.file) ?? [])].find(
+          (dest) => dest !== undefined && (unscanned(dest) || !(f.seenHead && sure(hasPath(root, f.seenHead, dest)))),
+        );
       const touched = vault ? touching() : [];
       for (const commit of touched) {
-        const later = usable(commit)?.renamed.get(f.file);
+        const later = goneTo(usable(commit));
         if (later) return { to: later };
+      }
+      for (const found of vault ? copyBases() : []) {
+        const earlier = goneTo(found);
+        if (earlier) return { to: earlier };
       }
       if (tracked.has(f.file)) return 'missing';
       const known = vault ? vouched(touched) : moves !== null;
@@ -379,55 +424,21 @@ function moveReader(
       if (ever === null) return 'git-failed';
       return ever.length ? 'unknown' : 'never-committed';
     }
-    const copyTo = (found: Moves | null) =>
-      found?.copied.get(f.file)?.find((dest) => vaultGuardConfigured || vaultGuardSkips(dest, tracked.has(dest)));
+    const copyTo = (found: Moves | null) => found?.copied.get(f.file)?.find(unscanned);
     const touched = touching();
     for (const commit of touched) {
       const to = copyTo(usable(commit));
       if (to) return { to };
     }
-    // No copy was found below either: fixed only if git answered every
-    // question and a commit vouches for the file.
-    const noCopy = (): MoveFact => {
-      const held = vouched(touched);
-      if (failed) return 'git-failed';
-      return held ? null : 'no-base';
-    };
-    // When fileSince is recorded, a copy from any qualifying check counts.
-    // The path may have held a different file before that commit, and the
-    // newest base may already contain a later copy.
-    // Only while that commit is still in the history of HEAD. After a branch
-    // is merged as one new commit, or history is rewritten, no recorded check
-    // descends from it, and reading nothing would let a copy read as the fix:
-    // the rule for a ledger without the key applies then.
-    if (f.fileSince && inHistory(f.fileSince)) {
-      const seen = new Set<string>();
-      for (const b of dated) {
-        if (b.ledger || seen.has(b.commit)) continue;
-        seen.add(b.commit);
-        if (b.commit !== f.fileSince && !sure(isAncestorOf(root, f.fileSince, b.commit))) continue;
-        if (!holds(b.commit)) continue;
-        const to = copyTo(usable(b.commit));
-        if (to) return { to };
-      }
-      return noCopy();
-    }
-    // No fileSince: copies from the EARLIEST recorded base that holds the
-    // file: the check heads dated on or before the finding's last sighting,
-    // oldest first, then the same order as for renames. The newest base
-    // advances on every sighting, and git cannot report a copy whose
-    // destination already exists in its base, so a copy committed while the
-    // original was still seen would vanish from it. The limit is the last
-    // sighting, not the first: a finding that moved, or was dated from
-    // another, has a firstSeen older than the file it is in, and stopping
-    // there would leave only the newest base. The newest base (`moves`) is
-    // read as well: the earliest one can hold a different file at that path,
-    // and git sees no copy from that.
-    for (const copies of [firstUsable([...early, ...candidates]), moves]) {
-      const to = copyTo(copies);
+    for (const found of copyBases()) {
+      const to = copyTo(found);
       if (to) return { to };
     }
-    return noCopy();
+    // No copy was found: fixed only if git answered every question and a
+    // commit vouches for the file.
+    const held = vouched(touched);
+    if (failed) return 'git-failed';
+    return held ? null : 'no-base';
   };
   return { moved, close: () => tree?.close() };
 }

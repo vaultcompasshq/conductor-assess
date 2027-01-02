@@ -29,7 +29,8 @@
   present, into any path. A recorded check commit is only HEAD at that check
   and need not hold what the gate read, so for vault-guard the commits that
   changed the file since are compared as well. A move found from one of them
-  keeps the finding open; and when the commit of the last sighting is in
+  keeps the finding open, and so does one found from the recorded checks that
+  copies are read from, also when the file itself is gone by now; and when the commit of the last sighting is in
   history but lacks the file, a later commit that holds it is required before
   the finding can close. A git call that fails or stops short on the way, or a
   vault-guard file that no such commit holds, leaves the finding unverified.

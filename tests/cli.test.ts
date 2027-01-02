@@ -1978,6 +1978,155 @@ describe('missing is not fixed: moves and history', () => {
     }
   }
 
+  // The keys were first seen on a branch that is merged only after the last
+  // sighting. Commits that branch had before they were first seen come after
+  // the last sighting in history, and hold an older file at the path.
+  it('a commit from before the keys were first seen, merged in after the last sighting, does not vouch for their file', () => {
+    const root = repo1();
+    const out = join(dirname(root), 'out');
+    assert.equal(cli(root, ['assess', '--date', '2026-09-01', '--out', out], { report: REPO1 }).status, 0);
+    const check = (date: string, report: string) => JSON.parse(cli(root, ['status', '--date', date, '--format', 'json', '--out', out], { report }).stdout);
+    branchOff(root);
+    writeFileSync(join(root, 'src/keys.js'), 'export {};\n');
+    commitTree(root, 'an older file');
+    git(root, 'rm', '-q', 'src/keys.js');
+    commitStaged(root, 'delete it');
+    cutIntoKeys(root);
+    assert.equal(check('2026-09-02', vaultAt(root, 'src/keys.js')).counts.fixed, 0);
+    git(root, 'checkout', '-q', '-');
+    assert.equal(check('2026-09-03', vaultAt(root, 'src/keys.js')).counts.fixed, 0);
+    git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'merge', '-q', '--no-ff', '-m', 'merge', 'feature');
+    vendorCopy(root);
+    strip(root);
+    const j = check('2026-09-04', noVault(root));
+    assert.equal(j.counts.fixed, 0);
+    assert.deepEqual(j.gaps.map((g: any) => g.reason), [NO_BASE]);
+  });
+
+  // The file leaves after a check that saw the keys with the copy already
+  // there, so the commit of the last sighting holds the copy and git sees no
+  // move from it.
+  const committedKeys = (since = true) => {
+    const root = assessed();
+    cutIntoKeys(root);
+    commitTree(root, 'cut keys');
+    firstSeenIn(root);
+    if (!since) dropFileSince(root);
+    commitLedger(root);
+    return root;
+  };
+  const seenAgain = (root: string, date: string) => {
+    firstSeenIn(root, date);
+    commitLedger(root);
+  };
+  const deleteKeys = (root: string) => {
+    git(root, 'rm', '-q', 'src/keys.js');
+    commitStaged(root, 'delete');
+  };
+  for (const since of [true, false]) {
+    for (const checks of [['2026-09-03'], ['2026-09-03', '2026-09-04']]) {
+      it(`keys copied to vendor/, seen at ${checks.length} more check(s), then deleted, ${since ? 'with' : 'without'} fileSince: unverified until the copy goes too`, () => {
+        const root = committedKeys(since);
+        vendorCopy(root);
+        commitTree(root, 'vendor copy');
+        for (const date of checks) seenAgain(root, date);
+        deleteKeys(root);
+        heldByVendorCopy(root, '2026-09-05');
+        commitLedger(root);
+        git(root, 'rm', '-q', 'vendor/keys.js');
+        commitStaged(root, 'delete the copy');
+        allFixed(root, '2026-09-06');
+      });
+    }
+
+    it(`keys there since the baseline, copied to vendor/, seen again, then deleted, ${since ? 'with' : 'without'} fileSince: unverified, naming vendor/`, () => {
+      const root = assessed();
+      if (!since) {
+        dropFileSince(root);
+        commitLedger(root);
+      }
+      mkdirSync(join(root, 'vendor'));
+      writeFileSync(join(root, 'vendor/config.js'), read(root, 'src/config.js'));
+      commitTree(root, 'vendor copy');
+      assert.equal(status(root, '2026-09-02', REPO1).j.counts.fixed, 0);
+      commitLedger(root);
+      git(root, 'rm', '-q', 'src/config.js');
+      commitStaged(root, 'delete');
+      heldBecause(root, '2026-09-03', 'src/config.js moved to vendor/config.js, which vault-guard did not report');
+    });
+
+    it(`keys deleted after three checks, no copy anywhere, ${since ? 'with' : 'without'} fileSince: fixed`, () => {
+      const root = committedKeys(since);
+      seenAgain(root, '2026-09-03');
+      seenAgain(root, '2026-09-04');
+      deleteKeys(root);
+      allFixed(root, '2026-09-05');
+    });
+  }
+
+  it('keys copied to vendor/, seen again, then replaced by a different file at the same path: unverified, naming vendor/', () => {
+    const root = committedKeys();
+    vendorCopy(root);
+    commitTree(root, 'vendor copy');
+    seenAgain(root, '2026-09-03');
+    writeFileSync(join(root, 'src/keys.js'), Array.from({ length: 40 }, (_, i) => `// unrelated text ${i}\n`).join(''));
+    commitTree(root, 'another file');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  it('keys moved to vendor/ with a check in between stay unverified, naming vendor/', () => {
+    const root = committedKeys();
+    seenAgain(root, '2026-09-03');
+    mkdirSync(join(root, 'vendor'));
+    git(root, 'mv', 'src/keys.js', 'vendor/keys.js');
+    commitStaged(root, 'move');
+    heldByVendorCopy(root, '2026-09-04');
+    commitLedger(root);
+    heldByVendorCopy(root, '2026-09-05');
+  });
+
+  // vault-guard read the example file at the check that still saw the keys and
+  // reported nothing in it: its own verdict, as for a file that is still there.
+  for (const edited of [false, true]) {
+    it(`keys deleted after a check that saw a placeholder copy in a scanned path${edited ? ', the file edited before that copy' : ''}: fixed`, () => {
+      const root = committedKeys();
+      if (edited) {
+        writeFileSync(join(root, 'src/keys.js'), `${read(root, 'src/keys.js')}// one more line\n`);
+        commitTree(root, 'edit');
+      }
+      const lines = read(root, 'src/keys.js').split('\n');
+      writeFileSync(join(root, 'src/keys.example.js'), lines.map((l, i) => (i < 3 ? `export const key${i} = 'placeholder';` : l)).join('\n'));
+      commitTree(root, 'example');
+      seenAgain(root, '2026-09-03');
+      deleteKeys(root);
+      allFixed(root, '2026-09-04');
+    });
+  }
+
+  // No check that saw the keys has read the new path, so its silence there is
+  // not a verdict on a copy it knew: a rename is followed wherever it lands.
+  it('keys first seen untracked, committed, then moved to a scanned path: unverified, naming that path', () => {
+    const root = assessed();
+    cutIntoKeys(root);
+    firstSeenIn(root);
+    commitLedger(root);
+    commitTree(root, 'cut keys');
+    git(root, 'mv', 'src/keys.js', 'src/other.js');
+    commitStaged(root, 'move');
+    heldBecause(root, '2026-09-04', 'src/keys.js moved to src/other.js, which vault-guard did not report');
+  });
+
+  it('keys copied to vendor/ and to a scanned path, seen again, then deleted: unverified, naming vendor/', () => {
+    const root = committedKeys();
+    vendorCopy(root);
+    writeFileSync(join(root, 'zz.js'), read(root, 'src/keys.js'));
+    git(root, 'add', 'zz.js');
+    commitTree(root, 'two copies');
+    seenAgain(root, '2026-09-03');
+    deleteKeys(root);
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
   // Only commits from before the file the gate read hold the path, so its
   // deletion stays unverified, and the text has to say what clears it.
   it('keys never committed at a path an older file had, deleted, are unverified, and doing what the gap text says clears it', () => {

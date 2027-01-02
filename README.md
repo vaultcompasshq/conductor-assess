@@ -411,7 +411,15 @@ commit that is still in history and has a file at that path. When that was
 already the same file, a copy committed after it, while the finding was still
 reported, is noticed later. When it was a different file, a copy is not noticed
 once a check has seen the finding with the copy there (see
-[What this cannot see](#what-this-cannot-see)). To decide that a file was
+[What this cannot see](#what-this-cannot-see)).
+
+A vault-guard file that is gone is looked for from these same commits, because
+it may have been copied before the last check that saw it and deleted after. A
+copy that was already committed at that check, in a path vault-guard does scan,
+does not hold the finding when no vault-guard control file is present:
+vault-guard read it there and reported nothing.
+
+To decide that a file was
 deleted and not moved, a recorded check commit
 dated after the last sighting is never used: another file may have taken the
 old path by then.
@@ -657,7 +665,8 @@ file's timestamp. It hashes every tracked and untracked, not-ignored file once
 per run, so its time and temporary disk space grow with the size of the tree,
 untracked files included. Each commit it compares with then adds one
 `git diff`. For a vault-guard finding that is no longer reported, that is every
-commit that changed its file since the finding was first seen there, so the time
+commit that changed its file since the finding was first seen there, and the
+commits of the recorded checks that copies are read from, so the time
 grows with their number: in a small test repository with 200 files changed and
 200 added since, a run took about 2 seconds for 50 such commits and about 36
 seconds for 1000. There is no limit on it.
