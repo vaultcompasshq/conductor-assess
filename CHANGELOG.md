@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - The setup block now adds `.gitignore` as well, because `conductor init` appends `.guardrails/` to that file.
+- A finding now records `fileSince`, the check head of the first check that saw it in its current file. Copies of a vault-guard finding are read from every recorded check commit still in history, dated no later than the last sighting, equal to that commit or a descendant of it, and holding the file. A path that held a different file at an earlier check no longer hides a later copy, and an unrelated copy of that earlier file no longer holds a real fix. A ledger written before this key existed has no `fileSince` and is read as before, and so is a finding whose `fileSince` commit is no longer in the history (the branch a check ran on was merged as one new commit, or history was rewritten). The schema number stays 2.
 
 ## [1.0.0] - 2026-12-31
 

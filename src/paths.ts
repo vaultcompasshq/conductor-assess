@@ -244,6 +244,21 @@ export function isAncestor(root: string, commit: string): boolean | null {
   return exists.status === 0 ? null : false;
 }
 
+// Whether ancestor is commit, or an ancestor of it. Both come from a
+// repository-controlled ledger, so they must be plain hex and are passed as
+// argv elements. Null means git could not say.
+export function isAncestorOf(root: string, ancestor: string, commit: string): boolean | null {
+  if (!COMMIT.test(ancestor) || !COMMIT.test(commit)) return null;
+  if (ancestor === commit) return true;
+  const result = spawnSync('git', ['-C', root, 'merge-base', '--is-ancestor', ancestor, commit], { env: gitEnv(root) });
+  if (result.status === 0) return true;
+  if (result.status === 1) return false;
+  const ancestorExists = spawnSync('git', ['-C', root, 'cat-file', '-e', `${ancestor}^{commit}`], { env: gitEnv(root) });
+  if (ancestorExists.status !== 0) return false;
+  const commitExists = spawnSync('git', ['-C', root, 'cat-file', '-e', `${commit}^{commit}`], { env: gitEnv(root) });
+  return commitExists.status === 0 ? null : false;
+}
+
 // The commit that last changed a repo-relative path, or null. Used as a
 // reachable base for rename detection when a recorded commit is gone.
 export function lastCommitTouching(root: string, rel: string): string | null {

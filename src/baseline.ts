@@ -49,6 +49,10 @@ export interface Finding {
   // rename detection starts there).
   lastSeen: string;
   seenHead?: string;
+  // The check head of the first check that saw the finding in its current
+  // file. Copies are read from that commit and its descendants. Absent on a
+  // ledger written before this key existed.
+  fileSince?: string;
   // The digest of its gate's control files when it was first seen and when it
   // was last seen. A missing finding whose gate's control files differ from
   // either is suppressed, never fixed.
@@ -358,7 +362,7 @@ function toFinding(f: Identified, ctx: AssessContext, firstSeen = ctx.date): Fin
     due,
     status: dueStatus(due, ctx.date),
     lastSeen: ctx.date,
-    ...(ctx.head ? { seenHead: ctx.head } : {}),
+    ...(ctx.head ? { seenHead: ctx.head, fileSince: ctx.head } : {}),
     controlsFirst: digest,
     controlsAt: digest,
     ...(inputs ? { inputs } : {}),
@@ -519,10 +523,14 @@ function withoutMarkers(f: Finding): Finding {
 function sighted(f: Finding, r: Identified, ctx: CheckContext): Finding {
   const rest = withoutMarkers(f);
   const inputs = inputsFor(f.source, r.file, ctx.tracked);
-  const { seenHead: _h, inputs: _i, online: was, ...keep } = rest;
+  const { seenHead: _h, inputs: _i, online: was, fileSince: prevSince, ...keep } = rest;
   // Reported with lookups off, so a run with them off can close it. When
   // conductor did not say, what was recorded stands.
   const online = f.source === 'dep-guard' && (ctx.depGuardOnline ?? was ?? false);
+  // A move starts a new file: copies must not be read from checks that saw
+  // a different file at this path. With no head, drop the old key so the
+  // copy reader falls back to the earlier behaviour.
+  const fileSince = r.file !== f.file ? (ctx.head ?? undefined) : prevSince;
   return {
     ...keep,
     file: r.file,
@@ -534,6 +542,7 @@ function sighted(f: Finding, r: Identified, ctx: CheckContext): Finding {
     ...tightened(f, r.severity, ctx.date),
     lastSeen: ctx.date,
     ...(ctx.head ? { seenHead: ctx.head } : {}),
+    ...(fileSince ? { fileSince } : {}),
     controlsAt: ctx.controls[f.source].digest,
     ...(inputs ? { inputs } : {}),
     ...(online ? { online } : {}),
@@ -948,6 +957,7 @@ export function validateBaseline(data: unknown): Baseline {
     if (f.fixedOn !== undefined && !within(f.fixedOn, f)) fail(`finding ${f.id} has a fixedOn outside its firstSeen and the last check`);
     if (!within(f.lastSeen, f)) fail(`finding ${f.id} has a lastSeen outside its firstSeen and the last check`);
     if (f.seenHead !== undefined && !(typeof f.seenHead === 'string' && HEX_COMMIT.test(f.seenHead))) fail(`finding ${f.id} has a bad seenHead`);
+    if (f.fileSince !== undefined && !(typeof f.fileSince === 'string' && HEX_COMMIT.test(f.fileSince))) fail(`finding ${f.id} has a bad fileSince`);
     if (typeof f.controlsAt !== 'string' || !Object.hasOwn(sets!, f.controlsAt)) fail(`finding ${f.id} has a controlsAt that is not in controlSets`);
     if (typeof f.controlsFirst !== 'string' || !Object.hasOwn(sets!, f.controlsFirst)) fail(`finding ${f.id} has a controlsFirst that is not in controlSets`);
     if (f.inputs !== undefined && !(Array.isArray(f.inputs) && f.inputs.every(canonicalPath))) fail(`finding ${f.id} has a malformed inputs list`);

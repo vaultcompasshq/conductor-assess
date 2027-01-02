@@ -56,9 +56,10 @@
   the original (the similarity threshold given to git); a copy already
   present under a path vault-guard never scans when a check first saw the
   finding in the file it is now in, or made there later when history is then
-  rewritten past that sighting; a copy made there of a file whose path held a
-  different file at an earlier recorded check, once a check has seen the
-  finding with the copy there and the secret is then removed from the first file; a
+  rewritten past that sighting; a finding whose ledger entry has no
+  `fileSince` (written before that key existed) or whose `fileSince` commit
+  is no longer in the history, when the path held a
+  different file at an earlier recorded check; a
   lockfile edited in place to drop a package; another version of a gate
   other than gitleaks that no longer reports a rule (versions are read, not
   compared between runs); a gate program, arguments or
@@ -67,8 +68,9 @@
   nothing; dep-guard online lookups that failed, or that were cut off when
   the report has no online summary; a ledger edit committed in the
   same commit as code. The other way round, a finding that is really fixed
-  stays unverified when its path held a different file at an earlier recorded
-  check and git still records a copy of that other file as described above.
+  stays unverified when its ledger entry has no `fileSince` and its path held
+  a different file at an earlier recorded check and git still records a copy
+  of that other file as described above.
 - The name is conductor assess (package `@vaultcompass/conductor-assess`,
   command `conductor-assess`). A `*-guard` name is a standalone gate; a
   `conductor-*` name is part of Conductor. The tool was first named

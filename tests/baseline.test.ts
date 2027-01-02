@@ -498,6 +498,22 @@ describe('moves and copies', () => {
     });
   }
 
+  it('sets fileSince to the check head when a finding is created', () => {
+    const b = take([vault()], '2026-01-01', { head: COMMIT_A });
+    assert.equal(only(b).fileSince, COMMIT_A);
+    valid(b);
+  });
+
+  it('sets fileSince again when a sighting reports the finding in a different file', () => {
+    const b = take([vault()], '2026-01-01', { head: COMMIT_A });
+    const moved = recheck(b, [vault({ file: 'src/b.py' })], '2026-01-05', new Set(['src/b.py']), { head: COMMIT_B });
+    assert.equal(only(moved).file, 'src/b.py');
+    assert.equal(only(moved).fileSince, COMMIT_B);
+    const same = recheck(moved, [vault({ file: 'src/b.py' })], '2026-01-06', new Set(['src/b.py']), { head: 'c'.repeat(40) });
+    assert.equal(only(same).fileSince, COMMIT_B);
+    valid(same);
+  });
+
   it('a renamed file the gate reports at its new path pairs there, even with the line edited', () => {
     const b = take([vault()], '2026-01-01', { head: COMMIT_A });
     const edited = vault({ file: 'src/b.py', identity: 'github-token|ghp_...(41c)', evidence: 'github-token ghp_...(41c)' });
@@ -1574,6 +1590,23 @@ describe('validateBaseline', () => {
     const b = fresh();
     b.findings[0].source = 'semgrep';
     assert.throws(() => validateBaseline(b), /unknown source/);
+  });
+
+  it('accepts a finding with no fileSince, and a fileSince that is a full commit id', () => {
+    const absent = fresh();
+    delete absent.findings[0].fileSince;
+    assert.equal(validateBaseline(absent).findings[0]!.fileSince, undefined);
+    const present = fresh();
+    present.findings[0].fileSince = COMMIT_A;
+    assert.equal(validateBaseline(present).findings[0]!.fileSince, COMMIT_A);
+  });
+
+  it('refuses a fileSince that is not a full commit id', () => {
+    for (const fileSince of ['abc', COMMIT_A.slice(0, 12), 'g'.repeat(40), 1, null]) {
+      const b = fresh();
+      b.findings[0].fileSince = fileSince;
+      assert.throws(() => validateBaseline(b), /fileSince/, String(fileSince));
+    }
   });
 });
 

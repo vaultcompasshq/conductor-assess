@@ -40,6 +40,7 @@ import {
   headCommit,
   insideRoot,
   isAncestor,
+  isAncestorOf,
   isPartialClone,
   isShallow,
   listedFiles,
@@ -236,7 +237,9 @@ function collect(root: string, opts: Options): Collected {
 // sighting can hold a different file at the same path (the finding's file
 // moved away and another took its name while the gate did not run), and
 // comparing against it would read the later removal of that other file as the
-// finding's fix.
+// finding's fix. When the finding records fileSince, copies are read from
+// every recorded check commit still in history, dated no later than the last
+// sighting, equal to fileSince or a descendant of it, and holding the file.
 interface Base {
   commit: string;
   date: string;
@@ -287,24 +290,47 @@ function moveReader(
       return moves && moves !== 'incomplete' ? null : 'unknown';
     }
     if (f.source !== 'vault-guard') return null;
-    // Copies from the EARLIEST recorded base that holds the file: the check
-    // heads dated on or before the finding's last sighting, oldest first, then
-    // the same order as for renames. The newest base advances on every
-    // sighting, and git cannot report a copy whose destination already exists
-    // in its base, so a copy committed while the original was still seen would
-    // vanish from it. The limit is the last sighting, not the first: a finding
-    // that moved, or was dated from another, has a firstSeen older than the
-    // file it is in, and stopping there would leave only the newest base. The
-    // newest base (`moves`) is read as well: the earliest one can hold a
-    // different file at that path, and git sees no copy from that.
+    const copyTo = (found: Moves | 'incomplete' | null) => {
+      if (!found || found === 'incomplete') return undefined;
+      return found.copied.get(f.file)?.find((dest) => vaultGuardConfigured || vaultGuardSkips(dest, tracked.has(dest)));
+    };
+    // When fileSince is recorded, a copy from any qualifying check counts.
+    // The path may have held a different file before that commit, and the
+    // newest base may already contain a later copy.
+    // Only while that commit is still in the history of HEAD. After a branch
+    // is merged as one new commit, or history is rewritten, no recorded check
+    // descends from it, and reading nothing would let a copy read as the fix:
+    // the rule for a ledger without the key applies then.
+    if (f.fileSince && isAncestor(root, f.fileSince) === true) {
+      const seen = new Set<string>();
+      for (const b of fallbacks) {
+        if (b.ledger || b.date > f.lastSeen || seen.has(b.commit)) continue;
+        seen.add(b.commit);
+        if (b.commit !== f.fileSince && isAncestorOf(root, f.fileSince, b.commit) !== true) continue;
+        if (!hasPath(root, b.commit, f.file)) continue;
+        const to = copyTo(movesFrom(b.commit));
+        if (to) return { to };
+      }
+      return null;
+    }
+    // No fileSince: copies from the EARLIEST recorded base that holds the
+    // file: the check heads dated on or before the finding's last sighting,
+    // oldest first, then the same order as for renames. The newest base
+    // advances on every sighting, and git cannot report a copy whose
+    // destination already exists in its base, so a copy committed while the
+    // original was still seen would vanish from it. The limit is the last
+    // sighting, not the first: a finding that moved, or was dated from
+    // another, has a firstSeen older than the file it is in, and stopping
+    // there would leave only the newest base. The newest base (`moves`) is
+    // read as well: the earliest one can hold a different file at that path,
+    // and git sees no copy from that.
     const until = f.lastSeen;
     const early = [...fallbacks]
       .filter((b) => !b.ledger && b.date <= until)
       .reverse()
       .map((b) => b.commit);
     for (const copies of [firstUsable([...early, ...candidates], f.file), moves]) {
-      if (!copies || copies === 'incomplete') continue;
-      const to = copies.copied.get(f.file)?.find((dest) => vaultGuardConfigured || vaultGuardSkips(dest, tracked.has(dest)));
+      const to = copyTo(copies);
       if (to) return { to };
     }
     return null;

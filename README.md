@@ -390,7 +390,14 @@ recorded check commit dated no later than the finding's last sighting, still
 in history and holding the file, is used. Failing that, the commit that last
 changed the ledger is used, if it holds the file and that ledger's last check
 is dated no later than the finding's last sighting. With none of these, a gone
-file stays unverified. A copy is also looked for from the oldest recorded check
+file stays unverified. When the finding records `fileSince` (the check head of
+the first check that saw it in its current file), copies are read from every
+recorded check commit still in history, dated no later than the last sighting,
+equal to `fileSince` or a descendant of it, and holding the file; a copy from
+any of those commits counts. A ledger written before this key existed has no
+`fileSince`, and a `fileSince` commit can leave the history (the branch the
+check ran on is merged as one new commit, or history is rewritten). In both
+cases a copy is still looked for from the oldest recorded check
 commit that is still in history and has a file at that path. When that was
 already the same file, a copy committed after it, while the finding was still
 reported, is noticed later. When it was a different file, a copy is not noticed
@@ -399,14 +406,14 @@ once a check has seen the finding with the copy there (see
 dated after the last sighting is never used: another file may have taken the
 old path by then.
 
-A finding can also stay unverified after a real fix. This happens when its path
-held a different file at an earlier recorded check, that other file was copied
-to a path vault-guard never scans (to any path, when a vault-guard control file
-is present), and the finding was moved into the path later. The reason then
-names that unrelated copy as where the file moved. Look at the copy. If it does
-not hold the secret, remove it, or change it until git no longer sees it as a
-copy (less than 30 percent of it is the original); until then the finding stays
-unverified.
+A finding whose ledger entry has no `fileSince` can also stay unverified after
+a real fix. This happens when its path held a different file at an earlier
+recorded check, that other file was copied to a path vault-guard never scans
+(to any path, when a vault-guard control file is present), and the finding was
+moved into the path later. The reason then names that unrelated copy as where
+the file moved. Look at the copy. If it does not hold the secret, remove it, or
+change it until git no longer sees it as a copy (less than 30 percent of it is
+the original); until then the finding stays unverified.
 
 A rename and a fix made in the same change read as unverified, because git
 records the move and the gate reports nothing at the new path. Run `status`
@@ -455,11 +462,11 @@ the finding still reads as fixed:
   first saw the finding in the file it is now in, or one made there later when
   history is then rewritten so that no recorded commit from before the copy
   survives.
-- A copy under a path vault-guard never scans, made of a file whose path held a
-  different file at an earlier recorded check, once a check has seen the finding
-  with the copy there and the secret is then removed from the first file. The
-  oldest commit compared holds the different file and the newest already holds the
-  copy, so git shows no copy from either.
+- A finding whose ledger entry has no `fileSince` (written before that key
+  existed), or whose `fileSince` commit is no longer in the history, when the
+  path held a different file at an earlier recorded check:
+  a later copy can then read as fixed, or an unrelated copy of that earlier
+  file can hold a real fix.
 - A secret that a check has already listed in two files, once one copy is
   removed. That copy's finding is closed, and the secret stays listed under
   the other finding, with that one's dates.
