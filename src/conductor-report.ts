@@ -284,6 +284,9 @@ export interface RawFinding {
   // Under vendored or generated code, or a lockfile for vault-guard. Kept only
   // so a finding moved here stays open; never reported.
   ignoredPath?: boolean;
+  // vault-guard, in a file git neither tracks nor ignores. Counted as a
+  // finding with no place, and kept only so a finding moved here stays open.
+  untrackedPath?: boolean;
 }
 
 // Long unbroken tokens are what keys and passwords look like. Evidence is

@@ -4,6 +4,16 @@
 
 - The setup block now adds `.gitignore` as well, because `conductor init` appends `.guardrails/` to that file.
 - A finding now records `fileSince`, the check head of the first check that saw it in its current file. Copies of a vault-guard finding are read from every recorded check commit still in history, dated no later than the last sighting, equal to that commit or a descendant of it, and holding the file. A path that held a different file at an earlier check no longer hides a later copy, and an unrelated copy of that earlier file no longer holds a real fix. A ledger written before this key existed has no `fileSince` and is read as before, and so is a finding whose `fileSince` commit is no longer in the history (the branch a check ran on was merged as one new commit, or history was rewritten). The schema number stays 2.
+- Fixed: a vault-guard finding first seen in a file that was not committed yet could read as fixed after the file was copied to a path vault-guard never scans and the original stripped. Two cases, with different histories. Untracked at the check: 1.0.0 has this too. Staged at the check, then committed with or before the ledger: 1.0.0 reads it as unverified, and `main` read it as fixed from pull request 12 (the `fileSince` change above) until this fix; no release has that. The same fault with the ledger committed first or kept outside the repository, with a secret edited into a committed file, and with a copy made between two checks is in 1.0.0 and is fixed here, for a finding already in a ledger 1.0.0 wrote as well.
+  - A finding in the ledger that moves into an untracked file git does not ignore is now followed there, and the ledger records that path. The run still has the gap for a finding with no place in the repository, and a new finding in such a file is still not listed.
+  - Renames and copies of a vault-guard file are also looked for from the commits that changed it since the finding was first seen in it.
+  - Three new reasons for unverified: no commit holds the file to compare with; the file is gone and no commit ever held it (the reason says how to clear that); a git command failed or stopped short. In the last case 1.0.0 could read a finding as fixed.
+  - A commit from before the last sighting no longer shows that a file was not moved when the commit of that sighting lacks the file: the path may have held a different file then.
+  - The reason for a vault-guard finding whose file is no longer tracked now says how to clear it.
+  - Still not seen: a copy or a move made before the first commit of the file, or in the same commit (README, "What this cannot see").
+- Fixed: with `log.showSignature` on and a signed ledger commit, the commit that last changed the ledger could not be read, and git started the signature program. `git rev-list` is used instead.
+- Fixed: on a file system that ignores case, a rename that changes only case (`Vendor/` to `vendor/`) was not seen as a move, and the finding could read as fixed.
+- The working tree is hashed once per `status` run, not once for each commit it is compared with.
 
 ## [1.0.0] - 2026-12-31
 

@@ -1455,6 +1455,33 @@ describe('missing is not fixed: moves and history', () => {
     });
   }
 
+  // The check that first sees the keys in src/keys.js runs before that file is
+  // in any commit, so no recorded check commit holds it. The commit that adds
+  // it also commits the ledger of that check.
+  for (const how of ['untracked', 'staged'] as const) {
+    it(`a vendor/ copy stays in view when the check that first saw the keys in a new file ran while it was ${how}, not committed`, () => {
+      const root = assessed();
+      const text = read(root, 'src/config.js');
+      writeFileSync(join(root, 'src/keys.js'), text.split('\n').slice(0, 3).join('\n') + '\n');
+      writeFileSync(join(root, 'src/config.js'), text.split('\n').slice(3).join('\n'));
+      if (how === 'staged') git(root, 'add', 'src');
+      const first = status(root, '2026-10-27', vaultAt(root, 'src/keys.js'));
+      assert.equal(first.j.counts.fixed, 0);
+      git(root, 'add', 'src');
+      commitLedger(root);
+      mkdirSync(join(root, 'vendor'));
+      writeFileSync(join(root, 'vendor/keys.js'), read(root, 'src/keys.js'));
+      writeFileSync(join(root, 'src/keys.js'), "export const key0 = process.env.KEY_0;\nexport const key1 = process.env.KEY_1;\nexport const key2 = process.env.KEY_2;\n");
+      git(root, 'add', 'src', 'vendor');
+      git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'vendor copy and strip');
+      const later = status(root, '2026-10-28', noVault(root));
+      assert.equal(later.j.counts.fixed, 0, JSON.stringify(later.j.counts));
+      assert.equal(later.j.counts.unverified, 3);
+      assert.equal(later.status, 2);
+      assert.ok(later.j.gaps.some((g: any) => g.reason === 'src/keys.js moved to vendor/keys.js, which vault-guard did not report'), JSON.stringify(later.j.gaps));
+    });
+  }
+
   // The finding in src/keys.js has the date of the one in src/config.js, which
   // is before any check that held src/keys.js. The base for its copies must
   // still be the first check that did, not the last.
@@ -1524,6 +1551,676 @@ describe('missing is not fixed: moves and history', () => {
     writeFileSync(join(root, 'src/keys.js'), [...lines.slice(0, 3), ...own, ''].join('\n'));
     writeFileSync(join(root, 'src/config.js'), lines.slice(3).join('\n'));
   };
+
+  // A check that first sees the keys in src/keys.js before any commit holds
+  // them there: the recorded check commit is not what the gate read.
+  const commitStaged = (root: string, message: string) => git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', message);
+  const firstSeenIn = (root: string, date = '2026-09-02') => {
+    const { j } = status(root, date, vaultAt(root, 'src/keys.js'));
+    assert.equal(j.counts.fixed, 0);
+    const vg = vgOf(j);
+    assert.equal(vg.length, 3);
+    for (const f of vg) assert.equal(f.file, 'src/keys.js');
+  };
+  const allFixed = (root: string, date: string) => {
+    const { j } = status(root, date, noVault(root));
+    assert.equal(vgOf(j).length, 3);
+    for (const f of vgOf(j)) assert.equal(f.status, 'fixed', JSON.stringify(j.gaps));
+  };
+  // The ledger as 1.0.0 writes it.
+  const dropFileSince = (root: string) => {
+    const b = ledger(root);
+    for (const f of b.findings) delete f.fileSince;
+    writeFileSync(join(root, '.conductor-assess/baseline.json'), `${JSON.stringify(b, null, 2)}\n`);
+  };
+  const heldBecause = (root: string, date: string, reason: string, path?: string) => {
+    const r = cli(root, ['status', '--date', date, '--format', 'json'], { report: noVault(root), ...(path ? { path } : {}) });
+    const j = JSON.parse(r.stdout);
+    assert.equal(r.status, 2, r.stdout);
+    assert.equal(j.counts.fixed, 0);
+    for (const f of vgOf(j)) assert.equal(f.unverified, true);
+    assert.deepEqual(j.gaps.map((g: any) => g.reason), [reason]);
+  };
+  const GONE =
+    'src/keys.js is gone and no commit ever held it, so git cannot tell a deletion from a move. If what was found there is really gone, commit a file without it at that path and run status; once the finding reads fixed, that file can be deleted';
+  const NO_BASE = 'no commit holds src/keys.js to compare with, so git cannot show whether it was copied. Commit the file, then run status again';
+  const GIT_FAILED = 'git could not finish comparing src/keys.js with earlier commits, so a move or a copy cannot be ruled out. Run status again';
+  const unknownMove = (file: string) =>
+    `${file} is no longer tracked and git cannot tell a move from a removal. If what was found there is really gone, commit a file without it at that path and run status; once the finding reads fixed, that file can be deleted`;
+  const cutStaged = (root: string) => {
+    cutIntoKeys(root);
+    git(root, 'add', 'src');
+  };
+  // src/keys.js is committed as an unrelated module, then the keys are cut
+  // into it and not committed.
+  const cutIntoStub = (root: string) => {
+    writeFileSync(join(root, 'src/keys.js'), 'export {};\n');
+    commitTree(root, 'stub');
+    cutIntoKeys(root);
+  };
+
+  it('a file staged at its first check keeps its vendor/ copy in view when the ledger is committed before it', () => {
+    const root = assessed();
+    cutStaged(root);
+    firstSeenIn(root);
+    git(root, 'reset', '-q', '--', 'src');
+    commitLedger(root);
+    commitTree(root, 'cut keys');
+    vendorCopy(root);
+    strip(root);
+    commitTree(root, 'copy and strip');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  it('a file staged at its first check keeps its vendor/ copy in view with the ledger outside the repository', () => {
+    const root = repo1();
+    const out = join(dirname(root), 'out');
+    assert.equal(cli(root, ['assess', '--date', '2026-09-01', '--out', out], { report: REPO1 }).status, 0);
+    const check = (date: string, report: string) => JSON.parse(cli(root, ['status', '--date', date, '--format', 'json', '--out', out], { report }).stdout);
+    cutStaged(root);
+    assert.equal(check('2026-09-02', vaultAt(root, 'src/keys.js')).counts.fixed, 0);
+    commitTree(root, 'cut keys');
+    vendorCopy(root);
+    strip(root);
+    commitTree(root, 'copy and strip');
+    const j = check('2026-09-03', noVault(root));
+    assert.equal(j.counts.fixed, 0, JSON.stringify(j.counts));
+    assert.deepEqual(j.gaps.map((g: any) => g.reason), ['src/keys.js moved to vendor/keys.js, which vault-guard did not report']);
+  });
+
+  it('a copy made between two checks, after the file first seen staged was committed, stays in view', () => {
+    const root = assessed();
+    cutStaged(root);
+    firstSeenIn(root);
+    commitLedger(root);
+    vendorCopy(root);
+    commitTree(root, 'vendor copy');
+    firstSeenIn(root, '2026-09-03');
+    commitLedger(root);
+    strip(root);
+    commitTree(root, 'strip');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  it('keys edited into a committed file, not committed at the check, keep a later vendor/ copy in view', () => {
+    const root = assessed();
+    cutIntoStub(root);
+    firstSeenIn(root);
+    git(root, 'add', 'src');
+    commitLedger(root);
+    vendorCopy(root);
+    strip(root);
+    commitTree(root, 'copy and strip');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  it('keys edited into a committed file, not committed at the check, keep a later move to vendor/ in view', () => {
+    const root = assessed();
+    cutIntoStub(root);
+    firstSeenIn(root);
+    git(root, 'add', 'src');
+    commitLedger(root);
+    mkdirSync(join(root, 'vendor'));
+    git(root, 'mv', 'src/keys.js', 'vendor/keys.js');
+    commitStaged(root, 'move');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  for (const how of ['untracked', 'staged', 'edited into a committed file'] as const) {
+    it(`a real fix of keys first seen ${how} is fixed once it is committed`, () => {
+      const root = assessed();
+      if (how === 'untracked') cutIntoKeys(root);
+      else if (how === 'staged') cutStaged(root);
+      else cutIntoStub(root);
+      firstSeenIn(root);
+      if (how === 'staged') git(root, 'reset', '-q', '--', 'src');
+      commitLedger(root);
+      commitTree(root, 'cut keys');
+      strip(root);
+      commitTree(root, 'strip');
+      allFixed(root, '2026-09-04');
+    });
+  }
+
+  it('a file no commit holds, stripped in place, is unverified until it is committed', () => {
+    const root = assessed();
+    cutIntoKeys(root);
+    firstSeenIn(root);
+    commitLedger(root);
+    strip(root);
+    heldBecause(root, '2026-09-03', NO_BASE);
+    commitLedger(root);
+    commitTree(root, 'stripped file');
+    allFixed(root, '2026-09-04');
+  });
+
+  for (const how of ['untracked', 'staged'] as const) {
+    it(`a file seen ${how} and deleted before any commit held it is unverified, and the gap text says what clears it`, () => {
+      const root = assessed();
+      cutIntoKeys(root);
+      if (how === 'staged') git(root, 'add', 'src');
+      firstSeenIn(root);
+      if (how === 'staged') git(root, 'rm', '-q', '--cached', 'src/keys.js');
+      rmSync(join(root, 'src/keys.js'));
+      git(root, 'add', 'src');
+      commitLedger(root);
+      heldBecause(root, '2026-09-03', GONE);
+      commitLedger(root);
+      heldBecause(root, '2026-09-04', GONE);
+      // What the text says to do.
+      writeFileSync(join(root, 'src/keys.js'), 'export {};\n');
+      git(root, 'add', 'src');
+      commitLedger(root);
+      allFixed(root, '2026-09-05');
+      git(root, 'rm', '-q', 'src/keys.js');
+      commitLedger(root);
+      allFixed(root, '2026-09-06');
+    });
+  }
+
+  it('in a shallow clone a deleted file is never said to be in no commit', () => {
+    const root = assessed();
+    git(root, 'rm', '-q', 'src/config.js');
+    commitStaged(root, 'delete');
+    const clone = join(dirname(root), 'clone');
+    git(dirname(root), 'clone', '-q', '--no-local', '--depth', '1', root, clone);
+    const { j } = status(clone, '2026-09-02', noVault(clone));
+    assert.equal(j.counts.fixed, 0);
+    const reasons = j.gaps.filter((g: any) => g.scanner === 'vault-guard').map((g: any) => g.reason);
+    assert.deepEqual(reasons, [unknownMove('src/config.js')]);
+  });
+
+  it('an untracked path is written only when it carries a finding already in the ledger', () => {
+    const root = assessed();
+    writeFileSync(join(root, 'src/extra.js'), read(root, 'src/config.js'));
+    const { status: code, j } = status(root, '2026-09-02', vaultAt(root, 'src/config.js', 'src/extra.js'));
+    assert.equal(code, 2);
+    for (const f of vgOf(j)) assert.equal(f.file, 'src/config.js');
+    assert.ok(j.gaps.some((g: any) => g.reason === '3 finding(s) had no location inside the repository'));
+    for (const name of ['baseline.json', 'ASSESSMENT.md']) assert.ok(!read(root, `.conductor-assess/${name}`).includes('extra.js'), name);
+  });
+
+  // The keys leave src/config.js for a file the ledger must not name.
+  const neverWritten = (root: string, uri: string, name: string) => {
+    writeFileSync(join(root, 'src/config.js'), read(root, 'src/config.js').split('\n').slice(3).join('\n'));
+    const r = status(root, '2026-09-02', vaultAt(root, uri));
+    assert.ok(r.j, r.stderr);
+    for (const f of vgOf(r.j)) assert.equal(f.file, 'src/config.js');
+    for (const file of ['baseline.json', 'ASSESSMENT.md']) assert.ok(!read(root, `.conductor-assess/${file}`).includes(name), file);
+    return r;
+  };
+
+  it('a git-ignored path is never written, even when it would carry a finding in the ledger', () => {
+    const root = assessed();
+    writeFileSync(join(root, '.gitignore'), 'src/local-keys.js\n');
+    writeFileSync(join(root, 'src/local-keys.js'), read(root, 'src/config.js'));
+    neverWritten(root, 'src/local-keys.js', 'local-keys');
+  });
+
+  it('a path outside the repository is never written, reached by dots or through a symlink', () => {
+    for (const uri of ['../away/away-keys.js', 'link/away-keys.js']) {
+      const root = assessed();
+      const away = join(dirname(root), 'away');
+      mkdirSync(away);
+      writeFileSync(join(away, 'away-keys.js'), read(root, 'src/config.js'));
+      symlinkSync(away, join(root, 'link'));
+      const { status: code, j } = neverWritten(root, uri, 'away-keys');
+      assert.equal(code, 2, uri);
+      assert.equal(j.counts.fixed, 0, uri);
+    }
+  });
+
+  // A git that fails, or stops short, on one command and works otherwise.
+  const brokenGit = (root: string, command: string, failure: string) => {
+    const real = (process.env.PATH ?? '').split(delimiter).map((d) => join(d, 'git')).find((p) => isAbsolute(p) && existsSync(p))!;
+    const dir = join(dirname(root), 'broken-git');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'git'), `#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = "${command}" ]; then ${failure}; fi\ndone\nexec '${real}' "$@"\n`);
+    chmodSync(join(dir, 'git'), 0o755);
+    return `${dir}${delimiter}${process.env.PATH}`;
+  };
+  for (const [name, command, failure] of [
+    ['its comparison fails', 'diff', 'exit 128'],
+    ['its comparison says rename detection was skipped', 'diff', 'echo "warning: exhaustive rename detection was skipped due to too many files." >&2; exit 0'],
+    ['it cannot list the commits that changed the file', 'rev-list', 'exit 128'],
+    ['it cannot say which commit last changed the ledger', '--max-count=1', 'exit 128'],
+    ['it cannot say which files a commit holds', 'ls-tree', 'exit 128'],
+    ['it cannot say what is in history', 'merge-base', 'exit 128'],
+    ['it cannot hash the working tree', 'hash-object', 'exit 128'],
+  ] as const) {
+    it(`when ${name}, a stripped file is unverified, never fixed`, () => {
+      const root = assessed();
+      cutIntoKeys(root);
+      commitTree(root, 'cut keys');
+      firstSeenIn(root);
+      commitLedger(root);
+      strip(root);
+      commitTree(root, 'strip');
+      const broken = brokenGit(root, command, failure);
+      heldBecause(root, '2026-09-03', GIT_FAILED, broken);
+      // The same tree with a git that works: a real fix.
+      git(root, 'checkout', '-q', '--', '.conductor-assess');
+      allFixed(root, '2026-09-03');
+    });
+  }
+
+  it('when git cannot finish a comparison, a deleted file is unverified, never fixed', () => {
+    const root = assessed();
+    cutIntoKeys(root);
+    commitTree(root, 'cut keys');
+    firstSeenIn(root);
+    commitLedger(root);
+    git(root, 'rm', '-q', 'src/keys.js');
+    commitStaged(root, 'delete');
+    heldBecause(root, '2026-09-03', GIT_FAILED, brokenGit(root, 'rev-list', 'exit 128'));
+    git(root, 'checkout', '-q', '--', '.conductor-assess');
+    allFixed(root, '2026-09-03');
+  });
+
+  // A branch with a commit of its own, so that the commit its check ran on is
+  // not in the history of the main branch after a squash.
+  const branchOff = (root: string) => {
+    git(root, 'checkout', '-q', '-b', 'feature');
+    writeFileSync(join(root, 'README.md'), 'feature\n');
+    git(root, 'add', 'README.md');
+    commitStaged(root, 'feature work');
+  };
+
+  for (const how of ['untracked', 'staged', 'edited into a committed file'] as const) {
+    it(`a branch whose check first saw the keys ${how}, squash-merged, keeps a later vendor/ copy in view`, () => {
+      const root = assessed();
+      if (how === 'edited into a committed file') {
+        writeFileSync(join(root, 'src/keys.js'), 'export {};\n');
+        commitTree(root, 'stub');
+        assert.equal(status(root, '2026-09-01', REPO1).j.counts.fixed, 0);
+        commitLedger(root);
+      }
+      branchOff(root);
+      cutIntoKeys(root);
+      if (how === 'staged') git(root, 'add', 'src');
+      firstSeenIn(root);
+      git(root, 'add', 'src');
+      commitLedger(root);
+      git(root, 'checkout', '-q', '-');
+      git(root, 'merge', '-q', '--squash', 'feature');
+      commitStaged(root, 'squashed');
+      git(root, 'branch', '-q', '-D', 'feature');
+      vendorCopy(root);
+      strip(root);
+      commitTree(root, 'copy and strip');
+      heldByVendorCopy(root, '2026-09-04');
+    });
+  }
+
+  // The copy is committed before the newest check, so that check's commit
+  // already holds it and only a commit from before the copy can show it.
+  for (const how of ['untracked', 'staged'] as const) {
+    it(`a branch whose check first saw the keys ${how}, squash-merged, keeps a vendor/ copy made before the next check in view`, () => {
+      const root = assessed();
+      branchOff(root);
+      cutIntoKeys(root);
+      if (how === 'staged') git(root, 'add', 'src');
+      firstSeenIn(root);
+      git(root, 'add', 'src');
+      commitLedger(root);
+      git(root, 'checkout', '-q', '-');
+      git(root, 'merge', '-q', '--squash', 'feature');
+      commitStaged(root, 'squashed');
+      git(root, 'branch', '-q', '-D', 'feature');
+      vendorCopy(root);
+      commitTree(root, 'vendor copy');
+      firstSeenIn(root, '2026-09-03');
+      commitLedger(root);
+      strip(root);
+      commitTree(root, 'strip');
+      heldByVendorCopy(root, '2026-09-04');
+    });
+  }
+
+  // No recorded commit that holds the file is left, and no ledger commit: the
+  // file's own commit on the main branch is what there is to compare with.
+  it('a branch whose check saw the keys untracked, squash-merged, with the ledger outside the repository: a real fix is fixed', () => {
+    const root = repo1();
+    const out = join(dirname(root), 'out');
+    assert.equal(cli(root, ['assess', '--date', '2026-09-01', '--out', out], { report: REPO1 }).status, 0);
+    const check = (date: string, report: string) => JSON.parse(cli(root, ['status', '--date', date, '--format', 'json', '--out', out], { report }).stdout);
+    branchOff(root);
+    cutIntoKeys(root);
+    assert.equal(check('2026-09-02', vaultAt(root, 'src/keys.js')).counts.fixed, 0);
+    commitTree(root, 'cut keys');
+    git(root, 'checkout', '-q', '-');
+    git(root, 'merge', '-q', '--squash', 'feature');
+    commitStaged(root, 'squashed');
+    git(root, 'branch', '-q', '-D', 'feature');
+    strip(root);
+    commitTree(root, 'strip');
+    const j = check('2026-09-03', noVault(root));
+    assert.equal(j.counts.fixed, 3, JSON.stringify(j.gaps));
+  });
+
+  it('a ledger without fileSince: a vendor/ copy made between two checks of keys first seen staged stays in view', () => {
+    const root = assessed();
+    cutStaged(root);
+    firstSeenIn(root);
+    dropFileSince(root);
+    commitLedger(root);
+    vendorCopy(root);
+    commitTree(root, 'vendor copy');
+    firstSeenIn(root, '2026-09-03');
+    commitLedger(root);
+    strip(root);
+    commitTree(root, 'strip');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  // An older file had the path, was copied to vendor/ and deleted. Its copy
+  // says nothing about the keys found there later. Without fileSince that
+  // holds as long as a check ran between the two; when none did, nothing tells
+  // the copies apart and the finding is held.
+  for (const [name, between, since] of [
+    ['with fileSince', false, true],
+    ['without fileSince, a check between the two', true, false],
+    ['without fileSince, no check between the two', false, false],
+  ] as const) {
+    const fixed = between || since;
+    it(`a path an older, copied file had, ${name}: a real fix of new keys there is ${fixed ? 'fixed' : 'held by the older copy'}`, () => {
+      const root = repo1();
+      assert.notEqual(cli(root, ['assess', '--date', '2026-09-01'], { report: noVault(root) }).status, 2);
+      commitLedger(root);
+      const table = Array.from({ length: 80 }, (_, i) => `export const row${i} = 'table row ${i}';\n`).join('');
+      writeFileSync(join(root, 'src/keys.js'), table);
+      commitTree(root, 'older file');
+      mkdirSync(join(root, 'vendor'));
+      writeFileSync(join(root, 'vendor/tables.js'), table);
+      commitTree(root, 'copy it');
+      git(root, 'rm', '-q', 'src/keys.js');
+      commitStaged(root, 'delete it');
+      if (between) {
+        assert.equal(status(root, '2026-09-02', noVault(root)).j.counts.fixed, 0);
+        commitLedger(root);
+      }
+      cutStaged(root);
+      firstSeenIn(root, '2026-09-03');
+      if (!since) dropFileSince(root);
+      commitLedger(root);
+      strip(root);
+      commitTree(root, 'strip');
+      if (fixed) allFixed(root, '2026-09-04');
+      else heldBecause(root, '2026-09-04', 'src/keys.js moved to vendor/tables.js, which vault-guard did not report');
+    });
+  }
+
+  // The file was committed after the check that saw it and then left again.
+  for (const how of ['untracked', 'staged'] as const) {
+    for (const left of ['deleted', 'moved to vendor/', 'copied to vendor/ and deleted'] as const) {
+      it(`keys first seen ${how}, committed after the ledger and then ${left}: ${left === 'deleted' ? 'fixed' : 'unverified, naming vendor/'}`, () => {
+        const root = assessed();
+        cutIntoKeys(root);
+        if (how === 'staged') git(root, 'add', 'src');
+        firstSeenIn(root);
+        if (how === 'staged') git(root, 'reset', '-q', '--', 'src');
+        commitLedger(root);
+        commitTree(root, 'cut keys');
+        if (left === 'moved to vendor/') {
+          mkdirSync(join(root, 'vendor'));
+          git(root, 'mv', 'src/keys.js', 'vendor/keys.js');
+        } else {
+          if (left !== 'deleted') {
+            vendorCopy(root);
+            commitTree(root, 'vendor copy');
+          }
+          git(root, 'rm', '-q', 'src/keys.js');
+        }
+        commitStaged(root, 'the file leaves');
+        if (left === 'deleted') allFixed(root, '2026-09-04');
+        else heldByVendorCopy(root, '2026-09-04');
+      });
+    }
+  }
+
+  // Only commits from before the file the gate read hold the path, so its
+  // deletion stays unverified, and the text has to say what clears it.
+  it('keys never committed at a path an older file had, deleted, are unverified, and doing what the gap text says clears it', () => {
+    const root = assessed();
+    writeFileSync(join(root, 'src/keys.js'), 'export {};\n');
+    commitTree(root, 'an older file');
+    git(root, 'rm', '-q', 'src/keys.js');
+    commitStaged(root, 'delete it');
+    cutIntoKeys(root);
+    firstSeenIn(root);
+    commitLedger(root);
+    rmSync(join(root, 'src/keys.js'));
+    heldBecause(root, '2026-09-04', unknownMove('src/keys.js'));
+    writeFileSync(join(root, 'src/keys.js'), 'export {};\n');
+    git(root, 'add', 'src');
+    commitLedger(root);
+    allFixed(root, '2026-09-05');
+    git(root, 'rm', '-q', 'src/keys.js');
+    commitLedger(root);
+    allFixed(root, '2026-09-06');
+  });
+
+  // An unrelated file had the path and was deleted before the keys were put
+  // there. Commits that hold it say nothing about the file the gate read.
+  for (const checked of [false, true]) {
+    for (const left of ['copied and stripped', 'moved'] as const) {
+      it(`keys never committed at a path an older file had${checked ? ' at an earlier check' : ''}, ${left}, are not fixed`, () => {
+        const root = assessed();
+        writeFileSync(join(root, 'src/keys.js'), Array.from({ length: 40 }, (_, i) => `// unrelated text ${i}\n`).join(''));
+        commitTree(root, 'an unrelated file');
+        if (checked) {
+          assert.equal(status(root, '2026-09-01', REPO1).j.counts.fixed, 0);
+          commitLedger(root);
+        }
+        git(root, 'rm', '-q', 'src/keys.js');
+        commitStaged(root, 'delete it');
+        cutIntoKeys(root);
+        firstSeenIn(root);
+        commitLedger(root);
+        vendorCopy(root);
+        if (left === 'moved') rmSync(join(root, 'src/keys.js'));
+        else strip(root);
+        heldBecause(root, '2026-09-03', left === 'moved' ? unknownMove('src/keys.js') : NO_BASE);
+      });
+    }
+  }
+
+  it('a signed ledger commit with log.showSignature on: a real fix is fixed, and no signature program starts', () => {
+    const root = assessed();
+    cutIntoKeys(root);
+    commitTree(root, 'cut keys');
+    firstSeenIn(root);
+    // A stand-in for gpg that signs anything and records being asked to verify.
+    const asked = join(dirname(root), 'verify-asked');
+    const gpg = join(dirname(root), 'gpg.sh');
+    writeFileSync(
+      gpg,
+      `#!/bin/sh\ncase "$*" in *--verify*) : > '${asked}'; echo 'gpg: signature made by a test' >&2; printf '\\n[GNUPG:] GOODSIG 0 t\\n'; exit 0;; esac\ncat > /dev/null\nprintf '\\n[GNUPG:] SIG_CREATED \\n' >&2\nprintf -- '-----BEGIN PGP SIGNATURE-----\\n\\nx\\n-----END PGP SIGNATURE-----\\n'\n`,
+    );
+    chmodSync(gpg, 0o755);
+    git(root, 'config', 'gpg.program', gpg);
+    git(root, 'config', 'commit.gpgsign', 'true');
+    git(root, 'config', 'log.showSignature', 'true');
+    commitLedger(root);
+    const shown = spawnSync('git', ['log', '-1', '--format=%H'], { cwd: root, encoding: 'utf8' });
+    assert.match(shown.stdout + shown.stderr, /signature made by a test/, 'the ledger commit is signed and log shows it');
+    rmSync(asked);
+    strip(root);
+    commitTree(root, 'strip');
+    allFixed(root, '2026-09-04');
+    assert.equal(existsSync(asked), false);
+  });
+
+  it('two branches that add the same file, one with the vendor/ copy, merged: the copy stays in view', () => {
+    const root = assessed();
+    cutIntoKeys(root);
+    firstSeenIn(root);
+    commitLedger(root);
+    git(root, 'checkout', '-q', '-b', 'alone');
+    commitTree(root, 'the file alone');
+    git(root, 'checkout', '-q', '-b', 'both', 'HEAD~1');
+    git(root, 'checkout', '-q', 'alone', '--', 'src');
+    vendorCopy(root);
+    commitTree(root, 'the file and a copy');
+    git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'merge', '-q', '--no-ff', '-m', 'merge', 'alone');
+    strip(root);
+    commitTree(root, 'strip');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  const ignoresCase = (() => {
+    const dir = fresh();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'case-probe'), '');
+    return existsSync(join(dir, 'CASE-PROBE'));
+  })();
+  it('a rename that changes only case, into vendor/, is a move', { skip: ignoresCase ? false : 'needs a file system that ignores case' }, () => {
+    const root = assessed();
+    cutIntoKeys(root);
+    mkdirSync(join(root, 'Vendor'));
+    renameSync(join(root, 'src/keys.js'), join(root, 'Vendor/keys.js'));
+    git(root, 'add', '-A', '-f', 'src', 'Vendor');
+    commitStaged(root, 'cut keys');
+    assert.equal(status(root, '2026-09-02', vaultAt(root, 'Vendor/keys.js')).j.counts.fixed, 0);
+    commitLedger(root);
+    git(root, 'mv', 'Vendor', 'between');
+    git(root, 'mv', 'between', 'vendor');
+    commitStaged(root, 'case only');
+    heldBecause(root, '2026-09-03', 'Vendor/keys.js moved to vendor/keys.js, which vault-guard did not report');
+  });
+
+  it('an untracked file that already held the same keys at the baseline never carries a finding, and is never named', () => {
+    const root = repo1();
+    writeFileSync(join(root, 'src/extra.js'), read(root, 'src/config.js'));
+    const both = vaultAt(root, 'src/config.js', 'src/extra.js');
+    assert.equal(cli(root, ['assess', '--date', '2026-09-01'], { report: both }).status, 2);
+    commitLedger(root);
+    writeFileSync(join(root, 'src/config.js'), read(root, 'src/config.js').split('\n').slice(3).join('\n'));
+    git(root, 'add', 'src/config.js');
+    commitStaged(root, 'strip');
+    const { j } = status(root, '2026-09-02', vaultAt(root, 'src/extra.js'));
+    for (const f of vgOf(j)) assert.equal(f.file, 'src/config.js');
+    for (const name of ['baseline.json', 'ASSESSMENT.md']) assert.ok(!read(root, `.conductor-assess/${name}`).includes('extra.js'), name);
+  });
+
+  it('a true merge commit that brings the file in keeps a later vendor/ copy in view, and a real fix is fixed', () => {
+    for (const copied of [true, false]) {
+      const root = assessed();
+      git(root, 'checkout', '-q', '-b', 'feature');
+      cutStaged(root);
+      firstSeenIn(root);
+      git(root, 'reset', '-q', '--', 'src');
+      commitLedger(root);
+      commitTree(root, 'cut keys');
+      git(root, 'checkout', '-q', '-');
+      writeFileSync(join(root, 'README.md'), 'main\n');
+      git(root, 'add', 'README.md');
+      commitStaged(root, 'main work');
+      git(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'merge', '-q', '--no-ff', '-m', 'merge', 'feature');
+      if (copied) vendorCopy(root);
+      strip(root);
+      commitTree(root, 'strip');
+      if (copied) heldByVendorCopy(root, '2026-09-04');
+      else allFixed(root, '2026-09-04');
+    }
+  });
+
+  it('history rewritten and collected, so that fileSince is gone, keeps a later vendor/ copy of keys first seen uncommitted in view', () => {
+    const root = assessed();
+    writeFileSync(join(root, 'src/keys.js'), 'export {};\n');
+    commitTree(root, 'stub');
+    assert.equal(status(root, '2026-09-01', REPO1).j.counts.fixed, 0);
+    commitLedger(root);
+    const keep = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+    writeFileSync(join(root, 'README.md'), 'work\n');
+    git(root, 'add', 'README.md');
+    commitStaged(root, 'work');
+    cutIntoKeys(root);
+    firstSeenIn(root);
+    const since = ledger(root).findings.find((f: any) => f.file === 'src/keys.js').fileSince;
+    git(root, 'add', 'src');
+    commitLedger(root);
+    git(root, 'reset', '-q', '--soft', keep);
+    commitStaged(root, 'rewritten');
+    git(root, 'reflog', 'expire', '--expire=now', '--all');
+    git(root, 'gc', '-q', '--prune=now');
+    assert.notEqual(spawnSync('git', ['cat-file', '-e', since], { cwd: root }).status, 0);
+    vendorCopy(root);
+    strip(root);
+    commitTree(root, 'copy and strip');
+    heldByVendorCopy(root, '2026-09-04');
+  });
+
+  // KNOWN LIMIT, pinned: these read as fixed although vendor/keys.js holds the
+  // keys. No commit holds the keys in src/keys.js without the copy beside
+  // them, so git has nothing to show the copy from. README, "What this cannot
+  // see": a copy or a move made before the keys' first commit in that file, or
+  // in the same commit. A change that makes one of these unverified is an
+  // improvement: update the README with it.
+  it('known limit: a vendor/ copy in the same commit as the first commit of the file reads as fixed', () => {
+    const root = assessed();
+    cutStaged(root);
+    firstSeenIn(root);
+    vendorCopy(root);
+    git(root, 'add', '-f', 'vendor');
+    commitLedger(root);
+    strip(root);
+    commitTree(root, 'strip');
+    allFixed(root, '2026-09-04');
+  });
+
+  // KNOWN LIMIT, pinned: see above and README, "What this cannot see".
+  it('known limit: a vendor/ copy in the same commit as the first commit of the file, which is then deleted, reads as fixed', () => {
+    const root = assessed();
+    cutIntoKeys(root);
+    firstSeenIn(root);
+    commitLedger(root);
+    vendorCopy(root);
+    commitTree(root, 'the file and a copy');
+    git(root, 'rm', '-q', 'src/keys.js');
+    commitStaged(root, 'delete');
+    allFixed(root, '2026-09-04');
+  });
+
+  // KNOWN LIMIT, pinned: see above and README, "What this cannot see".
+  it('known limit: a file copied and stripped before its first commit reads as fixed once committed', () => {
+    const root = assessed();
+    cutStaged(root);
+    firstSeenIn(root);
+    vendorCopy(root);
+    strip(root);
+    git(root, 'add', '-f', 'src', 'vendor');
+    commitLedger(root);
+    allFixed(root, '2026-09-04');
+  });
+
+  // KNOWN LIMIT, pinned: see above and README, "What this cannot see". The
+  // check before the commit does hold it back.
+  it('known limit: an untracked file copied and stripped is unverified, then reads as fixed once committed', () => {
+    const root = assessed();
+    cutIntoKeys(root);
+    firstSeenIn(root);
+    commitLedger(root);
+    vendorCopy(root);
+    strip(root);
+    heldBecause(root, '2026-09-03', NO_BASE);
+    commitLedger(root);
+    commitTree(root, 'copy and stripped file');
+    allFixed(root, '2026-09-04');
+  });
+
+  // KNOWN LIMIT, pinned: see above and README, "What this cannot see". The
+  // commit git compares with holds the file as it was before the keys.
+  it('known limit: keys edited into a committed file that is moved before they are committed read as fixed', () => {
+    const root = assessed();
+    cutIntoStub(root);
+    firstSeenIn(root);
+    commitLedger(root);
+    mkdirSync(join(root, 'vendor'));
+    renameSync(join(root, 'src/keys.js'), join(root, 'vendor/keys.js'));
+    commitTree(root, 'move');
+    allFixed(root, '2026-09-04');
+  });
 
   it('a finding whose file git records as renamed keeps the vendor/ copy of the new file in view once that is stripped', () => {
     const root = assessed();

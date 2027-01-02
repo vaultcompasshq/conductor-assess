@@ -7,8 +7,9 @@
 - conductor-assess never derives, locates or scores a finding from file
   content. It may read git metadata (the tracked file list, ancestry,
   shallowness, the HEAD commit, whether a tracked path is present on disk,
-  and git's own rename and copy detection between a recorded commit and the
-  working tree, built in a throwaway index and object folder with plumbing
+  which commits changed a finding's file, and git's own
+  rename and copy detection between a recorded commit, or one that changed
+  the file, and the working tree, built in a throwaway index and object folder with plumbing
   that runs no hook, filter or fsmonitor and changes no index, ref or object
   content in the repository) and the bytes of a fixed list of gate control
   files (src/controls.ts), the latter only to hash them. Such
@@ -25,7 +26,18 @@
   tree carries the finding, nor any rename git records, nor, for
   vault-guard, any copy git records from a file that also changed into a
   path vault-guard never scans or, whenever any vault-guard control file is
-  present, into any path. A gate that did not run, that is reported to
+  present, into any path. A recorded check commit is only HEAD at that check
+  and need not hold what the gate read, so for vault-guard the commits that
+  changed the file since are compared as well. A move found from one of them
+  keeps the finding open; and when the commit of the last sighting is in
+  history but lacks the file, a later commit that holds it is required before
+  the finding can close. A git call that fails or stops short on the way, or a
+  vault-guard file that no such commit holds, leaves the finding unverified.
+  The path of an untracked file is written to the ledger only when git does not
+  ignore the file, and then only when it carries a finding already in the
+  ledger or git sees it as a move or a copy of such a finding's file (the gap
+  reason names it); a git-ignored path or one outside the repository never is.
+  A gate that did not run, that is reported to
   have examined nothing (`conductor/nothing-scanned`, or a vault-guard file
   count that is not a positive whole number; a full dep-guard run gives no
   such signal), whose online lookups were cut off (dep-guard), or that did
@@ -56,7 +68,11 @@
   the original (the similarity threshold given to git); a copy already
   present under a path vault-guard never scans when a check first saw the
   finding in the file it is now in, or made there later when history is then
-  rewritten past that sighting; a finding whose ledger entry has no
+  rewritten past that sighting; a secret vault-guard saw in a file before it
+  was committed there, copied or moved under a path vault-guard never scans
+  before that first commit or in the same one; a dep-guard or osv-scanner
+  finding first seen in an uncommitted edit to a committed file that is moved
+  later; a finding whose ledger entry has no
   `fileSince` (written before that key existed) or whose `fileSince` commit
   is no longer in the history, when the path held a
   different file at an earlier recorded check; a
@@ -68,9 +84,10 @@
   nothing; dep-guard online lookups that failed, or that were cut off when
   the report has no online summary; a ledger edit committed in the
   same commit as code. The other way round, a finding that is really fixed
-  stays unverified when its ledger entry has no `fileSince` and its path held
-  a different file at an earlier recorded check and git still records a copy
-  of that other file as described above.
+  stays unverified when its ledger entry has no `fileSince`, or one no longer
+  in the history, and its path held a different file at an earlier recorded
+  check, or since the commit the comparison starts from, and git still records
+  a copy of that other file as described above.
 - The name is conductor assess (package `@vaultcompass/conductor-assess`,
   command `conductor-assess`). A `*-guard` name is a standalone gate; a
   `conductor-*` name is part of Conductor. The tool was first named

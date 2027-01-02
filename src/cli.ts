@@ -44,14 +44,16 @@ import {
   isPartialClone,
   isShallow,
   listedFiles,
-  movesSince,
   placeFindings,
+  commitsTouching,
   lastCommitTouching,
   hasPath,
   onDisk,
+  readWorkingTree,
   trackedFiles,
   vaultGuardSkips,
   type Moves,
+  type WorkingTree,
 } from './paths.ts';
 import { renderAssessment, summaryLine, UNKNOWN_ID_REMEDY } from './report.ts';
 
@@ -159,6 +161,7 @@ interface Collected {
   raw: RawFinding[];
   coverage: Coverage;
   files: string[];
+  listed: string[];
   conductor: string | null;
   unplaceableBySource: Partial<Record<Source, number>>;
   depGuardOnline: boolean | null;
@@ -196,18 +199,20 @@ function collect(root: string, opts: Options): Collected {
   }
   const files = trackedFiles(root);
   const tracked = new Set(files);
-  const { placed, unplaceable, unplaceableBySource } = placeFindings(findingsFromReport(report), root, tracked);
+  const listed = listedFiles(root);
+  const { placed, unplaceable, unplaceableBySource } = placeFindings(findingsFromReport(report), root, tracked, new Set(listed));
   return {
     raw: placed,
     coverage: coverageFromReport(report, unplaceable),
     files,
+    listed,
     conductor,
     unplaceableBySource,
     depGuardOnline: depGuardOnlineFrom(report),
     osvScanned: osvScannedFrom(report, tracked),
     osvFiltered: osvFilteredFrom(report),
     // Hashed after conductor ran, so the digest is of the files the gates read.
-    controls: readControls(root, files, listedFiles(root)),
+    controls: readControls(root, files, listed),
   };
 }
 
@@ -240,10 +245,29 @@ function collect(root: string, opts: Options): Collected {
 // finding's fix. When the finding records fileSince, copies are read from
 // every recorded check commit still in history, dated no later than the last
 // sighting, equal to fileSince or a descendant of it, and holding the file.
+//
+// The gates read the working tree, and a recorded check commit is only HEAD at
+// that check: it need not hold the file as the gate saw it, or at all, when the
+// file was untracked, staged or edited. So for vault-guard the commits that
+// changed the file after the finding was first seen in it are read as well,
+// for renames and copies. No date limits that, because a move found there only
+// withholds "fixed". They also do one thing the other way: when the commit of
+// the last sighting is in history but lacks the file, a later one of them that
+// holds it, and shows no move, is what lets the finding read as fixed. That is
+// safe as far as that commit holds the file the gate read, and it does not if
+// the file was replaced, or its copy made, before or in its first commit. When
+// no commit vouches for the file, nothing can show a move, and when git fails
+// nothing is known: neither reads as fixed.
 interface Base {
   commit: string;
   date: string;
   ledger?: true;
+}
+
+// `failed`: git could not say something the list depends on.
+interface Bases {
+  list: Base[];
+  failed: boolean;
 }
 
 // Whether any vault-guard control file is there now, root or nested, in any
@@ -257,42 +281,117 @@ function vaultGuardControls(controls: Record<Source, ControlSet>): boolean {
 function moveReader(
   root: string,
   tracked: ReadonlySet<string>,
-  fallbacks: readonly Base[],
+  listed: readonly string[],
+  bases: Bases,
   vaultGuardConfigured: boolean,
-): (f: Finding) => MoveFact {
+): { moved: (f: Finding) => MoveFact; close: () => void } {
+  const fallbacks = bases.list;
+  // Hashed once, on the first finding that needs it.
+  let tree: WorkingTree | null | undefined;
   const cache = new Map<string, Moves | 'incomplete' | null>();
   const movesFrom = (commit: string) => {
-    if (!cache.has(commit)) cache.set(commit, movesSince(root, commit));
+    if (!cache.has(commit)) {
+      if (tree === undefined) tree = readWorkingTree(root);
+      cache.set(commit, tree ? tree.movesSince(commit) : null);
+    }
     return cache.get(commit)!;
   };
-  const firstUsable = (candidates: string[], file: string) => {
-    for (const base of [...new Set(candidates)]) {
-      if (!hasPath(root, base, file)) continue;
-      const moves = movesFrom(base);
-      if (moves !== null) return moves;
-    }
-    return null;
-  };
-  return (f) => {
-    const candidates = [
-      ...(f.seenHead ? [f.seenHead] : []),
-      ...fallbacks.filter((b) => b.date <= f.lastSeen).map((b) => b.commit),
-    ];
+  const moved = (f: Finding): MoveFact => {
+    const present = onDisk(root, f.file, listed);
+    const vault = f.source === 'vault-guard';
+    if (present && !vault) return null;
+    // Set when git fails or stops short anywhere below. What the other bases
+    // show still counts, but then nothing reads as fixed.
+    let failed = bases.failed;
+    const sure = (answer: boolean | null) => {
+      if (answer === null) failed = true;
+      return answer === true;
+    };
+    const holds = (commit: string) => sure(hasPath(root, commit, f.file));
+    const inHistory = (commit: string) => sure(isAncestor(root, commit));
+    const usable = (commit: string): Moves | null => {
+      const moves = movesFrom(commit);
+      if (moves !== null && moves !== 'incomplete') return moves;
+      failed = true;
+      return null;
+    };
+    const firstUsable = (commits: string[]): Moves | null => {
+      for (const base of new Set(commits)) {
+        const moves = holds(base) ? usable(base) : null;
+        if (moves) return moves;
+      }
+      return null;
+    };
+    const dated = fallbacks.filter((b) => b.date <= f.lastSeen);
+    const candidates = [...(f.seenHead ? [f.seenHead] : []), ...dated.map((b) => b.commit)];
     // Renames from the newest base that holds the file.
-    const moves = firstUsable(candidates, f.file);
-    const present = onDisk(root, f.file);
+    const moves = firstUsable(candidates);
+    const changedSince = (since: string | undefined) => {
+      const commits = commitsTouching(root, since ?? null, f.file);
+      if (commits === null) failed = true;
+      return commits ?? [];
+    };
+    // Recorded checks no later than the last sighting, oldest first.
+    const early = dated
+      .filter((b) => !b.ledger)
+      .reverse()
+      .map((b) => b.commit);
+    // The commits that changed the file since it was first seen there, or since
+    // the newest recorded check from before the finding, or the oldest recorded
+    // check, or the last sighting, or ever: the first of these still in
+    // history. A later check than that is no start: git cannot report a copy
+    // whose destination already exists in its base, and the commit of a later
+    // check may hold the copy already. An earlier one is not needed, and would
+    // read copies of an older file at the same path as copies of this one.
+    const touching = () => {
+      const before = dated.find((b) => !b.ledger && b.date < f.firstSeen)?.commit;
+      return changedSince([f.fileSince, before, early[0], f.seenHead].find((c) => c !== undefined && inHistory(c)));
+    };
+    // Whether a commit vouches for the file, so that finding no move from it
+    // means something: the commit of the last sighting, or one made since and
+    // compared (`touched`). When that check's commit is there but lacks the
+    // file, the gate read a file nobody had committed, and an older commit that
+    // holds the path may hold a different file. When it is gone from history,
+    // the newest recorded base that holds the file is all there is, or HEAD
+    // while the file is still there.
+    const vouched = (touched: string[]) => {
+      if (f.seenHead && inHistory(f.seenHead)) {
+        return holds(f.seenHead) || changedSince(f.seenHead).some((c) => touched.includes(c) && holds(c));
+      }
+      const head = present ? headCommit(root) : null;
+      return moves !== null || (head !== null && holds(head));
+    };
     if (!present) {
-      if (moves && moves !== 'incomplete') {
-        const to = moves.renamed.get(f.file);
-        if (to) return { to };
+      const to = moves?.renamed.get(f.file);
+      if (to) return { to };
+      const touched = vault ? touching() : [];
+      for (const commit of touched) {
+        const later = usable(commit)?.renamed.get(f.file);
+        if (later) return { to: later };
       }
       if (tracked.has(f.file)) return 'missing';
-      return moves && moves !== 'incomplete' ? null : 'unknown';
+      const known = vault ? vouched(touched) : moves !== null;
+      if (failed) return 'git-failed';
+      if (known) return null;
+      // A shallow clone cannot say what its missing history held.
+      if (!vault || isShallow(root)) return 'unknown';
+      const ever = commitsTouching(root, null, f.file);
+      if (ever === null) return 'git-failed';
+      return ever.length ? 'unknown' : 'never-committed';
     }
-    if (f.source !== 'vault-guard') return null;
-    const copyTo = (found: Moves | 'incomplete' | null) => {
-      if (!found || found === 'incomplete') return undefined;
-      return found.copied.get(f.file)?.find((dest) => vaultGuardConfigured || vaultGuardSkips(dest, tracked.has(dest)));
+    const copyTo = (found: Moves | null) =>
+      found?.copied.get(f.file)?.find((dest) => vaultGuardConfigured || vaultGuardSkips(dest, tracked.has(dest)));
+    const touched = touching();
+    for (const commit of touched) {
+      const to = copyTo(usable(commit));
+      if (to) return { to };
+    }
+    // No copy was found below either: fixed only if git answered every
+    // question and a commit vouches for the file.
+    const noCopy = (): MoveFact => {
+      const held = vouched(touched);
+      if (failed) return 'git-failed';
+      return held ? null : 'no-base';
     };
     // When fileSince is recorded, a copy from any qualifying check counts.
     // The path may have held a different file before that commit, and the
@@ -301,17 +400,17 @@ function moveReader(
     // is merged as one new commit, or history is rewritten, no recorded check
     // descends from it, and reading nothing would let a copy read as the fix:
     // the rule for a ledger without the key applies then.
-    if (f.fileSince && isAncestor(root, f.fileSince) === true) {
+    if (f.fileSince && inHistory(f.fileSince)) {
       const seen = new Set<string>();
-      for (const b of fallbacks) {
-        if (b.ledger || b.date > f.lastSeen || seen.has(b.commit)) continue;
+      for (const b of dated) {
+        if (b.ledger || seen.has(b.commit)) continue;
         seen.add(b.commit);
-        if (b.commit !== f.fileSince && isAncestorOf(root, f.fileSince, b.commit) !== true) continue;
-        if (!hasPath(root, b.commit, f.file)) continue;
-        const to = copyTo(movesFrom(b.commit));
+        if (b.commit !== f.fileSince && !sure(isAncestorOf(root, f.fileSince, b.commit))) continue;
+        if (!holds(b.commit)) continue;
+        const to = copyTo(usable(b.commit));
         if (to) return { to };
       }
-      return null;
+      return noCopy();
     }
     // No fileSince: copies from the EARLIEST recorded base that holds the
     // file: the check heads dated on or before the finding's last sighting,
@@ -324,34 +423,37 @@ function moveReader(
     // there would leave only the newest base. The newest base (`moves`) is
     // read as well: the earliest one can hold a different file at that path,
     // and git sees no copy from that.
-    const until = f.lastSeen;
-    const early = [...fallbacks]
-      .filter((b) => !b.ledger && b.date <= until)
-      .reverse()
-      .map((b) => b.commit);
-    for (const copies of [firstUsable([...early, ...candidates], f.file), moves]) {
+    for (const copies of [firstUsable([...early, ...candidates]), moves]) {
       const to = copyTo(copies);
       if (to) return { to };
     }
-    return null;
+    return noCopy();
   };
+  return { moved, close: () => tree?.close() };
 }
 
 // Recorded check heads still in HEAD's history, newest first, each with its
 // check date; then the commit that last changed the ledger, dated by the last
 // check in that ledger. status refuses a ledger that differs from its
 // committed copy, so the commit holds exactly `previous`.
-function fallbackBases(root: string, previous: Baseline, ledgerRel: string | null): Base[] {
-  const out: Base[] = [];
+function fallbackBases(root: string, previous: Baseline, ledgerRel: string | null): Bases {
+  const list: Base[] = [];
+  let failed = false;
   const seen = new Set<string>();
   for (const h of [...previous.history].reverse()) {
     if (!h.head || seen.has(h.head)) continue;
     seen.add(h.head);
-    if (isAncestor(root, h.head) === true) out.push({ commit: h.head, date: h.date });
+    const inHistory = isAncestor(root, h.head);
+    if (inHistory === null) failed = true;
+    if (inHistory) list.push({ commit: h.head, date: h.date });
   }
-  const ledger = ledgerRel ? lastCommitTouching(root, ledgerRel) : null;
-  if (ledger) out.push({ commit: ledger, date: previous.history[previous.history.length - 1]!.date, ledger: true });
-  return out;
+  if (ledgerRel) {
+    // The ledger is committed (refuseUncommitted), so some commit changed it.
+    const ledger = lastCommitTouching(root, ledgerRel);
+    if (ledger) list.push({ commit: ledger, date: previous.history[previous.history.length - 1]!.date, ledger: true });
+    else failed = true;
+  }
+  return { list, failed };
 }
 
 const sameText = (a: string, b: string) => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');
@@ -595,6 +697,7 @@ export function main(argv: string[]): number {
     }
     const collected = collect(root, parsed);
     const tracked = new Set(collected.files);
+    const reader = moveReader(root, tracked, collected.listed, fallbackBases(root, previous, insideRoot(root, file)), vaultGuardControls(collected.controls));
     const ctx: CheckContext = {
       date: parsed.date,
       conductor: collected.conductor,
@@ -608,10 +711,15 @@ export function main(argv: string[]): number {
       osvFiltered: collected.osvFiltered,
       shallow: isShallow(root),
       isAncestor: (commit) => isAncestor(root, commit),
-      moved: moveReader(root, tracked, fallbackBases(root, previous, insideRoot(root, file)), vaultGuardControls(collected.controls)),
+      moved: reader.moved,
       ledger: outside ? 'outside-repo' : 'committed',
     };
-    const updated = reconcile(previous, collected.raw, ctx);
+    let updated: Baseline;
+    try {
+      updated = reconcile(previous, collected.raw, ctx);
+    } finally {
+      reader.close();
+    }
     write(dir, updated, root);
     const exit = exitCodeFor(updated);
     if (parsed.format === 'json') {
